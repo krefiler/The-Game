@@ -32,18 +32,12 @@ MAX_LEVEL, MAX_EQUIP = 12, 3
 XP_FIRST, XP_PER_LEVEL = 150, 50
 # visual do personagem: nível que libera cada opção (manter em sincronia com LOOK em public/js/config.js)
 LOOK_LEVEL = {
-    "skin": {"pale": 1, "light": 1, "tan": 1, "brown": 1, "dark": 1, "deep": 1, "green": 4, "purple": 4, "grey": 4},
-    "hairStyle": {"short": 1, "spiky": 1, "mohawk": 2, "long": 2, "ponytail": 9, "elemental": 11},
-    "hairColor": {"black": 1, "brown": 1, "blond": 1, "red": 1, "white": 1, "blue": 2, "pink": 2, "green": 2, "violet": 2,
-                  "fire": 11, "ice": 11, "shock": 11},
+    "hero": {"cat": 1, "hood": 1, "drop": 1},
     "armor": {"none": 1, "leather": 3, "iron": 5, "gold": 7, "arcane": 10, "legend": 12},
-    "cape": {"none": 1, "cape": 4},
-    "wings": {"none": 1, "feathers": 6, "bat": 9, "flame": 12},
     "aura": {"none": 1, "simple": 5, "fire": 8, "ice": 8, "shock": 8, "rainbow": 12},
     "trail": {"none": 1, "sparkle": 10},
 }
-DEFAULT_LOOK = {"skin": "light", "hairStyle": "short", "hairColor": "brown", "armor": "none",
-                "cape": "none", "wings": "none", "aura": "none", "trail": "none"}
+DEFAULT_LOOK = {"hero": "cat", "armor": "none", "aura": "none", "trail": "none"}
 # limite de XP aceito por partida: o máximo possível é (20+50+50+25*1+10*n) * 1,5 — com folga para várias combinações
 MAX_XP_PER_MATCH = 400
 

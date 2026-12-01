@@ -5,7 +5,7 @@ import { game, addStat } from './state.js';
 import { solidAt } from './terrain.js';
 
 // loadout = ids das armas equipadas (até 3); items = munição restante de cada uma
-// look = visual (pele, cabelo, armadura...); balanced = modo equilibrado (armadura sem bônus)
+// look = visual (herói, armadura, aura, rastro); balanced = modo equilibrado (armadura sem bônus)
 export function makePlayer(name, team, x, dir, cpu, loadout = [], look = DEFAULT_LOOK, balanced = false) {
   const armor = balanced ? lookOption('armor', 'none') : lookOption('armor', look.armor);
   const maxHp = 100 + (armor.hp || 0), staminaMax = Math.round(100 * (armor.move || 1));

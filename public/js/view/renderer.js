@@ -4,13 +4,14 @@ import { on } from '../core/events.js';
 import { game, ui, inMatch } from '../model/state.js';
 import { VW, VH, buf, bc, clock, setHashSeed, resizeBuffer } from './pixels.js';
 import { UI, TEAMS } from './palette.js';
-import { genBackground, animateBackground, drawSky, drawMotes } from './background.js';
+import { genBackground, animateBackground, drawSky, preloadScenes } from './background.js';
 import { drawTerrain } from './terrainView.js';
 import { drawSea } from './sea.js';
 import { drawTrails, drawCrate, drawUnit, drawProjectile, drawProjectileGlow, drawFlames } from './entities.js';
 import { fx, updateFx, drawEffects, drawEffectGlow, drawTexts, statusParticles } from './fx.js';
 import { canvas, ctx, initScreen, txt } from './screen.js';
 import { drawOverlay } from './hud.js';
+import { preloadHeroes } from './sprites.js';
 import { updateCamera, snapCamera, camBX, camBY } from './camera.js';
 
 // View principal: monta o quadro a partir do estado do model. Não altera regras do jogo.
@@ -21,6 +22,8 @@ on('match:start', () => { snapCamera(); canvas?.focus(); });
 
 export function initView(c) {
   initScreen(c);
+  preloadHeroes();
+  preloadScenes();
   c.addEventListener('pointerdown', () => c.focus());
   c.focus();
 }
@@ -50,7 +53,6 @@ function drawWorld() {
   bc.globalCompositeOperation = 'lighter';
   if (inMatch()) game.projectiles.forEach(drawProjectileGlow);
   drawEffectGlow();
-  drawMotes();
   bc.globalCompositeOperation = 'source-over';
 }
 

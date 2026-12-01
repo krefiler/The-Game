@@ -8,7 +8,8 @@ import { fx } from './fx.js';
 import { LOADOUT, HUD_SLOT } from './layout.js';
 import { drawMinimap, drawScreenRuler } from './minimap.js';
 import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
-import { characterSprite, auraColor, SPR_W, SPR_H, FEET_ROW, ANCHOR } from './character.js';
+import { drawHero, auraColor } from './sprites.js';
+import { scene, drawSceneBox } from './background.js';
 import { looksAt } from '../model/progress.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
@@ -336,22 +337,24 @@ function previewLook(L) {
 }
 
 function drawCharacterTab(L, lv) {
-  // prévia do boneco (com aura, asas e capa na cor do time); mostra até peças bloqueadas, só para ver
-  const P = LOADOUT.preview, t = clock.t, team = L.who;
+  // prévia do herói (com aura) sobre o cenário atual; mostra até peças bloqueadas, só para ver
+  const P = LOADOUT.preview, t = clock.t;
   const look = previewLook(L);
   const locked = LOOK_CATS.filter(cat => lookOption(cat, look[cat]).level > lv);
   panel(P.x, P.y, P.w, P.h);
-  const sc = 8, sw = SPR_W * sc, sh = SPR_H * sc, cx = P.x + P.w / 2, feetY = P.y + P.h - 40;
+  drawSceneBox(ctx, P.x + 6, P.y + 6, P.w - 12, P.h - 12, 2);   // o cenário atual atrás, com a mesma luz da partida
+  const sc = 6, cx = P.x + P.w / 2, feetY = P.y + P.h - 44;
+  ctx.fillStyle = `rgba(${scene.shade || [20, 20, 50]},.45)`; ctx.fillRect(cx - 7 * sc, feetY, 15 * sc, sc); ctx.fillRect(cx - 5 * sc, feetY + sc, 11 * sc, sc);
   const ac = auraColor(look.aura, t);
   if (ac) {
     const pulse = 1 + Math.sin(t * 0.1) * .1;
     ctx.globalCompositeOperation = 'lighter';
-    for (const [r, a] of [[100, .08], [76, .1]]) { ctx.fillStyle = `rgba(${ac},${a})`; ctx.beginPath(); ctx.arc(cx, feetY - 8 * sc, r * pulse, 0, 6.29); ctx.fill(); }
+    for (const [r, a] of [[100, .08], [76, .1]]) { ctx.fillStyle = `rgba(${ac},${a})`; ctx.beginPath(); ctx.arc(cx, feetY - 13 * sc, r * pulse, 0, 6.29); ctx.fill(); }
     ctx.globalCompositeOperation = 'source-over';
   }
-  const spr = characterSprite(look, team, t >> 3);
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(spr.r, Math.round(cx - ANCHOR.r * sc), feetY - FEET_ROW * sc, sw, sh);
+  // o arqueiro alterna entre parado e mirando para mostrar o arco
+  const pose = (t >> 7) % 2 ? { anim: 'Attack', arm: '2', frame: (t >> 3) % 6 } : { anim: 'Idle', frame: t >> 4 };
+  drawHero(ctx, look, cx, feetY, 1, pose, sc);
   const armor = lookOption('armor', look.armor);
   txt(armor.name.toUpperCase(), cx, P.y + P.h - 22, 12, armor.id === 'none' ? UI.muted : armor.level > lv ? UI.dim : UI.gold, 'center');
   if (locked.length) {   // selo de prévia no canto do quadro
@@ -367,8 +370,8 @@ function drawCharacterTab(L, lv) {
     panel(r.x, r.y, r.w, r.h, sel ? '#ffffff' : UI.dim);
     txt(LOOK_LABELS[cat], r.x + 16, r.y + r.h / 2, 12, sel ? UI.text : UI.muted);
     const pv = LOADOUT.prev(i), nx = LOADOUT.next(i);
-    chevron(pv.x + 22, pv.y + 16, -1, sel ? UI.gold : UI.dim);
-    chevron(nx.x + 14, nx.y + 16, 1, sel ? UI.gold : UI.dim);
+    chevron(pv.x + 22, pv.y + r.h / 2, -1, sel ? UI.gold : UI.dim);
+    chevron(nx.x + 14, nx.y + r.h / 2, 1, sel ? UI.gold : UI.dim);
     const mid = (pv.x + pv.w + nx.x) / 2;
     if (open) {
       txt(o.name, mid, r.y + r.h / 2, 12, sel ? UI.teal : UI.text, 'center');
@@ -376,18 +379,14 @@ function drawCharacterTab(L, lv) {
       txt(`${o.name} · nível ${o.level}`, mid + 8, r.y + r.h / 2, 12, UI.dim, 'center');
       lockIcon(mid - 92, r.y + r.h / 2);
     }
-    if (cat === 'skin' || cat === 'hairColor') { // amostra da cor
-      ctx.fillStyle = UI.ink; ctx.fillRect(r.x + 150, r.y + 9, 16, 14);
-      ctx.fillStyle = `rgb(${o.c})`; ctx.fillRect(r.x + 152, r.y + 11, 12, 10);
-    }
   });
   // descrição da linha atual: armadura mostra o bônus; o resto é só visual
   const cat = LOOK_CATS[L.row], o = LOOK[cat][L.browse[cat] ?? LOOK[cat].findIndex(x => x.id === L.look[cat])];
-  const desc = cat === 'armor' ? `${o.name}: ${o.bonus}` : `${LOOK_LABELS[cat]}: só visual, sem bônus`;
+  const desc = cat === 'armor' ? `${o.name}: ${o.bonus} (não muda o desenho)` : `${LOOK_LABELS[cat]}: só visual, sem bônus`;
   txt(o.level <= lv ? desc : `${o.name}: libera no nível ${o.level}`, 500, 410, 14, UI.text, 'center');
   if (locked.length) txt(`prévia com ${locked.length} peça${locked.length > 1 ? 's' : ''} bloqueada${locked.length > 1 ? 's' : ''}: não ${locked.length > 1 ? 'serão salvas' : 'será salva'} (fica o que está liberado)`, 500, 434, 12, UI.pink, 'center');
   else if (L.balanced) txt('modo equilibrado ligado: os bônus de armadura ficam desligados nesta partida', 500, 434, 12, UI.pink, 'center');
-  else txt('só a armadura dá bônus  ·  a cor do time aparece na barra de vida, na seta e na capa', 500, 434, 12, UI.muted, 'center');
+  else txt('só a armadura dá bônus  ·  a cor do time aparece na barra de vida, na seta e na flecha', 500, 434, 12, UI.muted, 'center');
 }
 
 // resultado de XP no fim da partida

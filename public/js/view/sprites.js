@@ -1,6 +1,9 @@
+import { lookOption } from '../config.js';
 import { rgb } from './pixels.js';
+import { scene } from './background.js';
 
-// Sprites fixos. O personagem é montado em camadas em character.js.
+// Sprites do jogo: a lápide (desenhada no código) e os heróis arqueiros, que vêm de folhas de sprite
+// em public/img/herois/<n>/ (pacote gratuito da Craftpix).
 
 const GRAVE = [
   '..oooo..',
@@ -26,3 +29,101 @@ function makeSprite(rows, pal) {
 }
 
 export const SPR_GRAVE = makeSprite(GRAVE, GRAVE_PAL);
+
+/* ================= heróis arqueiros =================
+   Cada folha é uma tira de quadros de 42x42 virados para a direita, com os pés na linha 41.
+   - Idle (4), Walk (6), Hurt (4), Death (8): o corpo inteiro, já com o arco na mão.
+   - Attack (6): o corpo sem o braço do arco; por cima vai uma das folhas de braço, que dão a mira:
+     '3' = reto (0°), '2' = diagonal (~35°), '1' = para cima (~80°).
+     Quadros do braço: 0 mirando, 1–2 puxando a corda, 3 soltou, 4–5 pegando outra flecha. */
+export const HERO_FRAME = 42;
+export const HERO_FEET = 41;        // linha dos pés dentro do quadro
+export const HERO_CX = 15;          // coluna do centro do corpo (o ponto que fica sobre p.x)
+export const HERO_TOP = 27;         // altura do herói em px de buffer (do topo da cabeça aos pés)
+const SHEETS = ['Idle', 'Walk', 'Attack', 'Hurt', 'Death', '1', '2', '3'];
+export const HERO_FRAMES = { Idle: 4, Walk: 6, Attack: 6, Hurt: 4, Death: 8, 1: 6, 2: 6, 3: 6 };
+
+const cache = {};   // número da folha → { Idle: Image, ... } (originais)
+function sheetsOf(n) {
+  if (!cache[n]) {
+    cache[n] = {};
+    for (const s of SHEETS) { const img = new Image(); img.src = `img/herois/${n}/${s}.png`; cache[n][s] = img; }
+  }
+  return cache[n];
+}
+const ready = img => img && img.complete && img.naturalWidth > 0;
+
+/* Luz do cenário: para o herói combinar com o fundo, cada folha é recolorida uma vez por cenário.
+   - o contorno (pixel colado na transparência) troca o azul-marinho pela sombra do cenário, quase preta;
+   - as outras cores recebem um pouco da luz do céu (scene.light).
+   Fica em cache por herói + cenário. */
+const LIGHT_MIX = 0.14;
+const mixc = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
+const lit = {};     // `${n}:${cenário}:${folha}` → canvas
+function litSheet(n, name) {
+  const key = `${n}:${scene.id}:${name}`;
+  if (lit[key]) return lit[key];
+  const img = sheetsOf(n)[name];
+  if (!ready(img)) return null;
+  const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const k = c.getContext('2d'); k.drawImage(img, 0, 0);
+  const im = k.getImageData(0, 0, w, h), d = im.data;
+  const light = scene.light || [255, 255, 255], line = mixc(scene.shade || [20, 20, 40], [10, 8, 22], .62);
+  const alpha = (x, y) => x < 0 || y < 0 || x >= w || y >= h ? 0 : d[(y * w + x) * 4 + 3];
+  const edge = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++)
+    if (alpha(x, y) && (!alpha(x - 1, y) || !alpha(x + 1, y) || !alpha(x, y - 1) || !alpha(x, y + 1))) edge[y * w + x] = 1;
+  for (let i = 0; i < w * h; i++) {
+    const o = i * 4; if (!d[o + 3]) continue;
+    const c0 = [d[o], d[o + 1], d[o + 2]];
+    const dark = c0[0] * .3 + c0[1] * .59 + c0[2] * .11 < 60;
+    const out = edge[i] && dark ? line : mixc(c0, light, LIGHT_MIX);
+    d[o] = out[0]; d[o + 1] = out[1]; d[o + 2] = out[2];
+  }
+  k.putImageData(im, 0, 0);
+  return (lit[key] = c);
+}
+
+// número da folha do herói escolhido
+export const heroSheet = look => lookOption('hero', look?.hero).sheet;
+
+// carrega já no início para não piscar na primeira partida
+export function preloadHeroes() { for (const n of [1, 2, 3]) sheetsOf(n); }
+
+// folha do braço para o ângulo de mira (0 a 90°)
+export const armFor = angle => angle >= 58 ? '1' : angle >= 17 ? '2' : '3';
+
+/* Desenha o herói com os pés em (x, y) no contexto k, ampliado sc vezes.
+   pose: { anim: 'Idle' | 'Walk' | 'Hurt' | 'Death', frame }  ou  { anim: 'Attack', arm: '1'|'2'|'3', frame }
+   Devolve false se as imagens ainda não carregaram. */
+export function drawHero(k, look, x, y, dir, pose, sc = 1) {
+  const n = heroSheet(look);
+  const body = litSheet(n, pose.anim), arm = pose.arm ? litSheet(n, pose.arm) : null;
+  if (!body || (pose.arm && !arm)) return false;
+  const F = HERO_FRAME, f = pose.frame % HERO_FRAMES[pose.anim];
+  const bodyF = pose.anim === 'Attack' ? 0 : f;   // na mira o corpo fica parado; só o braço anima
+  k.save();
+  k.imageSmoothingEnabled = false;
+  k.translate(Math.round(x), Math.round(y));
+  if (dir < 0) k.scale(-1, 1);
+  const dx = -HERO_CX * sc, dy = -HERO_FEET * sc, size = F * sc;
+  k.drawImage(body, bodyF * F, 0, F, F, dx, dy, size, size);
+  if (arm) k.drawImage(arm, (f % HERO_FRAMES[pose.arm]) * F, 0, F, F, dx, dy, size, size);
+  k.restore();
+  return true;
+}
+
+// cor da aura (rgb) ou null; o arco-íris muda com o tempo
+export function auraColor(aura, t) {
+  if (aura === 'simple') return [200, 240, 255];
+  if (aura === 'fire') return [255, 140, 60];
+  if (aura === 'ice') return [140, 210, 255];
+  if (aura === 'shock') return [255, 230, 90];
+  if (aura === 'rainbow') return hsl((t * 3) % 360);
+  return null;
+}
+function hsl(h) {
+  const f = n => { const k = (n + h / 30) % 12; return Math.round(255 * (0.6 - 0.4 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); };
+  return [f(0), f(8), f(4)];
+}

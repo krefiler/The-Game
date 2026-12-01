@@ -66,8 +66,9 @@ public/
       ai.js               mira da CPU
     view/                 desenho — só lê o model e reage a eventos
       renderer.js         monta cada quadro
-      background.js       céu, sol, lua, ilhas, nuvens
-      terrainView.js      textura do terreno e marcas de explosão
+      background.js       cenário de fundo em camadas (parallax), sorteado a cada mapa
+      scenes.js           lista de cenários (gerada por tools/importar_cenarios.py)
+      terrainView.js      textura do terreno (cores do chão de cada cenário) e marcas de explosão
       sea.js              mar
       entities.js         jogadores, caixas e projéteis
       fx.js               partículas, clarões e textos flutuantes
@@ -76,8 +77,8 @@ public/
       layout.js           posições dos botões e slots clicáveis
       camera.js           câmera que segue o tiro e o jogador (botão direito arrastado, W A S D ou clique no mini mapa movem a vista)
       minimap.js          mini mapa com régua de 1 a 10 e régua na tela que anda com o mapa
-      character.js        personagem em camadas (pele, cabelo, armadura, capa, asas, aura)
-      sprites.js, palette.js, pixels.js
+      sprites.js          heróis arqueiros (folhas em public/img/herois) e lápide
+      palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
       input.js            teclado
@@ -87,6 +88,11 @@ public/
       auth.js             login, cadastro e sair
       api.js              chamadas para /api/* do servidor
       profile.js          XP e arsenal do usuário logado (salvos na conta)
+  img/
+    herois/               folhas de sprite dos arqueiros
+    cenarios/             camadas dos cenários de fundo (geradas pelo script abaixo)
+tools/importar_cenarios.py  importa os pacotes montanhas/, naatureza/ e nuvens/ para public/img/cenarios
+backup/cenario-original/    céu e terreno antigos, desenhados no código (não usados; ver LEIA-ME)
 ```
 
 ### Como as camadas conversam
@@ -104,7 +110,7 @@ public/
 | mudar elementos e combinações | `config.js` (`STATUS`, `COMBOS`, `MAP_FX`) e `model/elements.js` |
 | mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
 | criar ou ajustar mapas | `config.js` (`MAPS`: nome e tamanho) e `model/maps.js` (formato e onde cada time nasce) |
-| mudar visual/armaduras do personagem | `config.js` (`LOOK`), `view/character.js` (desenho das camadas), `accounts.py` (`LOOK_LEVEL`) |
+| mudar visual/armaduras do personagem | `config.js` (`LOOK`), `view/sprites.js` (desenho dos heróis), `accounts.py` (`LOOK_LEVEL`) |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
 | mudar controles | `controller/game.js` (teclado e mouse), `view/layout.js` (onde ficam os clicáveis) |

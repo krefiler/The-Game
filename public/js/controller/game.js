@@ -217,6 +217,7 @@ function humanStep(p) {
     aimKeysStep(p);
   } else if (game.phase === 'charging') {
     p.moving = false;
+    aimKeysStep(p);   // o ângulo também ajusta enquanto a força carrega
     // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
     // e volta. Eletrificado não para (oscila rápido).
     if (game.powerHold > 0) { game.powerHold--; return; }
@@ -323,7 +324,7 @@ export function onKeyDown(code) {
   }
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   // seta para cima/baixo: 1° por toque (segurar repete devagar, ver aimKeysStep)
-  if ((code === 'ArrowUp' || code === 'ArrowDown') && ph === 'aim') {
+  if ((code === 'ArrowUp' || code === 'ArrowDown') && (ph === 'aim' || ph === 'charging')) {
     stepAngle(current(), code === 'ArrowUp' ? 1 : -1);
     aimRepeat = AIM_REPEAT_DELAY * (current().status.frozen ? 2 : 1);
   }

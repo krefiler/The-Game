@@ -1,5 +1,5 @@
-import { lookOption } from '../config.js';
-import { rgb } from './pixels.js';
+import { LOOK, BOW_SHEETS, lookOption } from '../config.js';
+import { rgb, clock } from './pixels.js';
 import { scene } from './background.js';
 
 // Sprites do jogo: a lápide (desenhada no código) e os heróis arqueiros, que vêm de folhas de sprite
@@ -43,13 +43,24 @@ export const HERO_TOP = 27;         // altura do herói em px de buffer (do topo
 const SHEETS = ['Idle', 'Walk', 'Attack', 'Hurt', 'Death', '1', '2', '3', '4'];
 export const HERO_FRAMES = { Idle: 4, Walk: 6, Attack: 6, Hurt: 4, Death: 8, 1: 6, 2: 6, 3: 6, 4: 6 };
 
-const cache = {};   // número da folha → { Idle: Image, ... } (originais)
-function sheetsOf(n) {
-  if (!cache[n]) {
-    cache[n] = {};
-    for (const s of SHEETS) { const img = new Image(); img.src = `img/herois/${n}/${s}.png`; cache[n][s] = img; }
+// heróis que têm folhas de arco novas (public/img/herois/<n>/arcos/<id>/, geradas por tools/gerar_arco.py); os outros usam o arco clássico
+const BOW_HEROES = new Set(BOW_SHEETS);
+// pasta do arco do visual para o herói da folha n ('' = clássico)
+const bowOf = (look, n) => (BOW_HEROES.has(n) && look?.bow && look.bow !== 'none' ? lookOption('bow', look.bow).id : '');
+export const heroHasBows = look => BOW_HEROES.has(heroSheet(look));
+
+const cache = {};   // 'n' ou 'n/arco' → { Idle: Image, ... } (originais)
+function sheetsOf(n, bow = '') {
+  const key = bow ? `${n}/${bow}` : `${n}`;
+  if (!cache[key]) {
+    cache[key] = {};
+    for (const s of SHEETS) {
+      // o corpo da mira (Attack) é o mesmo em todos os arcos; as outras folhas mudam
+      const src = bow && s !== 'Attack' ? `img/herois/${n}/arcos/${bow}/${s}.png` : `img/herois/${n}/${s}.png`;
+      const img = new Image(); img.src = src; cache[key][s] = img;
+    }
   }
-  return cache[n];
+  return cache[key];
 }
 const ready = img => img && img.complete && img.naturalWidth > 0;
 
@@ -59,11 +70,11 @@ const ready = img => img && img.complete && img.naturalWidth > 0;
    Fica em cache por herói + cenário. */
 const LIGHT_MIX = 0.14;
 const mixc = (a, b, t) => [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * t));
-const lit = {};     // `${n}:${cenário}:${folha}` → canvas
-function litSheet(n, name) {
-  const key = `${n}:${scene.id}:${name}`;
+const lit = {};     // `${n}:${arco}:${cenário}:${folha}` → canvas
+function litSheet(n, bow, name) {
+  const key = `${n}:${bow}:${scene.id}:${name}`;
   if (lit[key]) return lit[key];
-  const img = sheetsOf(n)[name];
+  const img = sheetsOf(n, bow)[name];
   if (!ready(img)) return null;
   const w = img.naturalWidth, h = img.naturalHeight, c = document.createElement('canvas');
   c.width = w; c.height = h;
@@ -86,10 +97,19 @@ function litSheet(n, name) {
 }
 
 // número da folha do herói escolhido
+// Arcos com efeito: a folha tem várias linhas (uma por fase do efeito, geradas por tools/gerar_arco.py) e o jogo
+// percorre as linhas em laço o tempo todo, então o efeito anima parado, andando, mirando e carregando.
+// Folhas comuns têm uma linha só.
+const FX_STEP = 4;   // passos do jogo por fase do efeito (60/4 = 15 fases por segundo)
+const fxRow = img => { const rows = Math.max(1, Math.round(img.height / HERO_FRAME)); return rows > 1 ? Math.floor(clock.t / FX_STEP) % rows : 0; };
+
 export const heroSheet = look => lookOption('hero', look?.hero).sheet;
 
 // carrega já no início para não piscar na primeira partida
-export function preloadHeroes() { for (const n of [1, 2, 3]) sheetsOf(n); }
+export function preloadHeroes() {
+  for (const n of [1, 2, 3]) sheetsOf(n);
+  for (const o of LOOK.bow) if (o.id !== 'none') for (const n of BOW_HEROES) sheetsOf(n, o.id);
+}
 
 // folha do braço para o ângulo REAL do tiro (mira + inclinação do chão, de -35 a 125°)
 export const armFor = angle => angle >= 58 ? '1' : angle >= 17 ? '2' : angle >= -15 ? '3' : '4';
@@ -100,8 +120,8 @@ export const armFor = angle => angle >= 58 ? '1' : angle >= 17 ? '2' : angle >= 
    a inclinação muda a cada passo e faria o sprite tremer. A inclinação aparece no arco (armFor).
    Devolve false se as imagens ainda não carregaram. */
 export function drawHero(k, look, x, y, dir, pose, sc = 1) {
-  const n = heroSheet(look);
-  const body = litSheet(n, pose.anim), arm = pose.arm ? litSheet(n, pose.arm) : null;
+  const n = heroSheet(look), bow = bowOf(look, n);
+  const body = litSheet(n, bow, pose.anim), arm = pose.arm ? litSheet(n, bow, pose.arm) : null;
   if (!body || (pose.arm && !arm)) return false;
   const F = HERO_FRAME, f = pose.frame % HERO_FRAMES[pose.anim];
   const bodyF = pose.anim === 'Attack' ? 0 : f;   // na mira o corpo fica parado; só o braço anima
@@ -110,8 +130,8 @@ export function drawHero(k, look, x, y, dir, pose, sc = 1) {
   k.translate(Math.round(x), Math.round(y));
   if (dir < 0) k.scale(-1, 1);
   const dx = -HERO_CX * sc, dy = -HERO_FEET * sc, size = F * sc;
-  k.drawImage(body, bodyF * F, 0, F, F, dx, dy, size, size);
-  if (arm) k.drawImage(arm, (f % HERO_FRAMES[pose.arm]) * F, 0, F, F, dx, dy, size, size);
+  k.drawImage(body, bodyF * F, fxRow(body) * F, F, F, dx, dy, size, size);
+  if (arm) k.drawImage(arm, (f % HERO_FRAMES[pose.arm]) * F, fxRow(arm) * F, F, F, dx, dy, size, size);
   k.restore();
   return true;
 }

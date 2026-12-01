@@ -39,6 +39,7 @@ export const session = {
 export const ui = {
   showHelp: false,
   showTable: false, // tabela de força por distância (tecla T)
+  menu: null,       // menu de pausa da partida (Esc): {cursor, confirm} ou null
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
   loadout: null,    // tela de equipamento: {who, tab, cursor, picks, row, look, browse, next...}
   charEdit: null,   // tela própria de personagem: {row, look, browse}

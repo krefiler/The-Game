@@ -1,4 +1,4 @@
-import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS, DEFAULT_LOOK, lookOption, TILT_MAX, TILT_SPAN } from '../config.js';
+import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS, DEFAULT_LOOK, BOW_SHEETS, lookOption, TILT_MAX, TILT_SPAN } from '../config.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game, addStat } from './state.js';
@@ -8,12 +8,14 @@ import { solidAt } from './terrain.js';
 // look = visual (herói, armadura, aura, rastro); balanced = modo equilibrado (armadura sem bônus)
 export function makePlayer(name, team, x, dir, cpu, loadout = [], look = DEFAULT_LOOK, balanced = false) {
   const armor = balanced ? lookOption('armor', 'none') : lookOption('armor', look.armor);
+  // arco novo: bônus de dano, só para heróis que têm as folhas dele e fora do modo equilibrado
+  const bow = balanced || !BOW_SHEETS.includes(lookOption('hero', look.hero).sheet) ? null : lookOption('bow', look.bow);
   const maxHp = 100 + (armor.hp || 0), staminaMax = Math.round(100 * (armor.move || 1));
   return {
     name, team, cpu, x, y: 0, vx: 0, vy: 0, dir,
     look: { ...look },
-    // bônus da armadura (todos 0/1 no modo equilibrado)
-    maxHp, staminaMax, dmgMul: armor.dmg || 1, blastMul: armor.blast || 1, debuffCut: armor.debuff || 0,
+    // bônus da armadura e do arco (todos 0/1 no modo equilibrado)
+    maxHp, staminaMax, dmgMul: armor.dmg || 1, blastMul: armor.blast || 1, atkMul: bow?.atk || 1, debuffCut: armor.debuff || 0,
     hp: maxHp, alive: true, angle: 45, stamina: staminaMax,
     loadout: [...loadout],
     items: Object.fromEntries(loadout.map(id => [id, WEAPONS[id].ammo])),

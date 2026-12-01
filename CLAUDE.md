@@ -56,6 +56,7 @@ public/js/
     scenes.js             GERADO por tools/importar_cenarios.py: lista de cenários e cor do chão de cada um
     terrainView.js        textura do terreno; a grama e a tinta da terra seguem o cenário
     sea.js, entities.js, fx.js, hud.js, screen.js, palette.js
+    sound.js              som 100% sintetizado (Web Audio, sem arquivos): efeitos reagindo aos eventos do model + música em laço (faixa do menu e da partida); preferências em localStorage `duelo.som`; o áudio só nasce no primeiro clique/tecla
 tools/importar_cenarios.py  importa os pacotes de fundo (montanhas/, naatureza/, nuvens/) para public/img/cenarios
 backup/cenario-original/    visual antigo de céu/terreno desenhado no código (não é carregado; ver LEIA-ME)
   controller/
@@ -93,6 +94,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - Teclado: setas andam e miram, Espaço (segurar e soltar) atira, 1 a 3 escolhem a arma, T abre a tabela de força, 0 abre as instruções.
   - Mouse na partida: só olha o mapa (clique no mini mapa, botão direito arrastado); não mira, não atira e não escolhe arma.
   - Mouse fora da partida: menus, equipamento e personagem são clicáveis.
+  - **Menu de pausa** (Esc ou botão MENU no alto da partida; `ui.menu`): continuar, música, efeitos, instruções e sair da partida (com confirmação, começa em "Não"). Offline pausa o jogo; no online não pausa e as teclas de jogo ficam presas ao menu. Sair no online manda `quit` (o oponente vê "saiu da partida"). Na tela de fim, Esc continua voltando direto ao menu. **M** liga/desliga a música em qualquer tela.
 - **Tempo:** 25 s por rodada. Depois de atirar, o jogador tem 2 s para andar sem gastar fôlego. Andar normalmente gasta a barra de fôlego.
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
 - **Explosões:** abrem cratera, causam dano que cai com a distância; **não empurram** (o empurrão foi removido a pedido). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
@@ -194,6 +196,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - Poses (`heroPose` em `view/entities.js`): Idle, Walk, Hurt, Death (toca antes da lápide) e, na vez do jogador, o corpo Attack com o braço do arco por cima. A folha do braço sai do ângulo real (`armFor`: `4` para baixo, `3` reto, `2` diagonal, `1` para cima). O quadro do braço é 0 mirando, 1–2 carregando a força e 3 ao soltar.
   - O tiro normal é desenhado como flecha, com a pena na cor do time.
   - A armadura dá o bônus mas não é desenhada. Aura e rastro aparecem.
+  - **Arcos novos** (categoria `bow` do `LOOK`, 1 clássico + 11 liberados do nível 2 ao 12): vêm dos ícones de `novos arcos/` (Icon1 a Icon6; o Icon5 só existe com efeito). Folhas **geradas por código** com `python3 tools/gerar_arco.py [ids]` (precisa do Pillow só para gerar) em `public/img/herois/<1|2|3>/arcos/<id>/`: apaga o arco laranja das folhas de braço `1`–`4` e desenha o novo no mesmo ângulo e na mesma mão, com a corda esticando nos quadros 1–2 e soltando no 3, mais o efeito (gotas, faíscas, espinhos, tentáculos, raios). Arcos com efeito (`fx` em `BOWS`) têm folhas com `FXN` = 12 linhas (uma por fase do efeito) e o jogo percorre as linhas em laço o tempo todo (`fxRow` em `view/sprites.js`, 15 fases/s; o número de linhas vem da altura da imagem), então o efeito anima parado, andando, mirando e carregando; Idle/Walk/Hurt/Death levam o arco de pé na mão. Cores, espessura e estilo de cada arco: tabela `BOWS` no script. Valem para os **três heróis** (`BOW_SHEETS` em `config.js`; herói fora da lista fica no clássico e sem bônus). As folhas de braço dos três têm o mesmo molde, então o script usa a Gata como máscara do que é arco/corda/contorno (no Capuz o braço também é branco); `python3 tools/gerar_arco.py --heroi 2 3 b6fx` gera só uma parte. Novo arco = entrada em `BOWS` + `VARIANTES`, rodar o script e registrar o id em `LOOK.bow` (config.js) e `LOOK_LEVEL["bow"]` (accounts.py; o servidor precisa reiniciar).
   - A pasta `sprit arrow/` guarda o pacote original e fica fora do git; o jogo usa só as cópias em `public/img/herois/`.
 - **Times e medidas:**
   - Times: Sol (dourado) e Lua (lavanda). Cada time atira na sua cor.

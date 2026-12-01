@@ -153,7 +153,7 @@ function explode(b) {
     const d = Math.hypot(p.x - b.x, (p.y - BODY_Y) - b.y), reach = b.r + 12;
     if (d >= reach) continue;
     p.lastHitBy = b.owner;
-    hurt(p, Math.round(b.dmg * (1 - 0.7 * d / reach)), false, b.owner, true);
+    hurt(p, Math.round(b.dmg * (b.owner.atkMul || 1) * (1 - 0.7 * d / reach)), false, b.owner, true);   // atkMul: bônus do arco
     if (p.alive && b.element) applyElement(p, b.element, b.owner);
   }
   if (b.element === 'fire') spawnFlames(b.x, b.y, b.r, b.owner);   // fogo queima a grama em volta

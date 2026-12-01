@@ -149,7 +149,7 @@ export const LEVELS = [
 ];
 
 /* ================= personagem =================
-   Visual liberado por nível. Só a armadura dá bônus (no máximo ~8%), e o jogador usa uma por vez.
+   Visual liberado por nível. Só armadura e arco dão bônus pequenos (armadura até ~8%, arco até +5,5% de dano), um de cada por vez.
    A cor do time aparece na barra de vida, na seta acima da cabeça e na pena da flecha.
    Manter os ids e níveis em sincronia com LOOK_LEVEL em accounts.py. */
 export const LOOK = {
@@ -158,6 +158,24 @@ export const LOOK = {
     { id: 'cat', name: 'Gata', level: 1, sheet: 1 },
     { id: 'hood', name: 'Capuz', level: 1, sheet: 2 },
     { id: 'drop', name: 'Gota', level: 1, sheet: 3 },
+  ],
+  // arco: 'none' é o arco do pacote original; os outros vêm de folhas geradas por tools/gerar_arco.py em
+  // public/img/herois/<herói>/arcos/<id>/ para os três heróis (BOW_SHEETS). Dão um bônus pequeno de dano
+  // (atk, multiplica o dano das explosões que o jogador causa: +0,5% no nível 2, +0,5 ponto a cada arco, +5,5% no 12).
+  // O bônus só vale para heróis que têm os arcos e some no modo equilibrado, como o da armadura.
+  bow: [
+    { id: 'none', name: 'Arco clássico', level: 1, bonus: 'sem bônus' },
+    { id: 'b1', name: 'Arco de Jade', level: 2, bonus: '+0,5% de dano', atk: 1.005 },
+    { id: 'b1fx', name: 'Jade Gotejante', level: 3, bonus: '+1% de dano', atk: 1.010 },
+    { id: 'b2', name: 'Arco Dourado', level: 4, bonus: '+1,5% de dano', atk: 1.015 },
+    { id: 'b2fx', name: 'Dourado Cintilante', level: 5, bonus: '+2% de dano', atk: 1.020 },
+    { id: 'b3', name: 'Arco Sombrio', level: 6, bonus: '+2,5% de dano', atk: 1.025 },
+    { id: 'b3fx', name: 'Sombrio Espinhoso', level: 7, bonus: '+3% de dano', atk: 1.030 },
+    { id: 'b4', name: 'Arco Carmesim', level: 8, bonus: '+3,5% de dano', atk: 1.035 },
+    { id: 'b4fx', name: 'Carmesim Tentacular', level: 9, bonus: '+4% de dano', atk: 1.040 },
+    { id: 'b5', name: 'Arco de Obsidiana', level: 10, bonus: '+4,5% de dano', atk: 1.045 },
+    { id: 'b6', name: 'Arco de Lava', level: 11, bonus: '+5% de dano', atk: 1.050 },
+    { id: 'b6fx', name: 'Lava Elétrica', level: 12, bonus: '+5,5% de dano', atk: 1.055 },
   ],
   armor: [
     { id: 'none', name: 'Sem armadura', level: 1, bonus: 'sem bônus' },
@@ -180,8 +198,10 @@ export const LOOK = {
     { id: 'sparkle', name: 'Partículas', level: 10 },
   ],
 };
-export const LOOK_CATS = ['hero', 'armor', 'aura', 'trail'];
-export const LOOK_LABELS = { hero: 'Herói', armor: 'Armadura', aura: 'Aura', trail: 'Rastro' };
-export const DEFAULT_LOOK = { hero: 'cat', armor: 'none', aura: 'none', trail: 'none' };
+// folhas de herói (campo sheet de LOOK.hero) que têm os arcos novos
+export const BOW_SHEETS = [1, 2, 3];
+export const LOOK_CATS = ['hero', 'bow', 'armor', 'aura', 'trail'];
+export const LOOK_LABELS = { hero: 'Herói', bow: 'Arco', armor: 'Armadura', aura: 'Aura', trail: 'Rastro' };
+export const DEFAULT_LOOK = { hero: 'cat', bow: 'none', armor: 'none', aura: 'none', trail: 'none' };
 export const P2_LOOK = { ...DEFAULT_LOOK, hero: 'drop' };
 export const lookOption = (cat, id) => LOOK[cat].find(o => o.id === id) || LOOK[cat][0];

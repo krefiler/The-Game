@@ -1,3 +1,5 @@
+import { ui } from '../model/state.js';
+
 // Posições dos elementos clicáveis da tela (canvas 1000x560).
 // A view desenha nesses lugares e o controller de mouse usa os mesmos números para saber o que foi clicado.
 
@@ -20,3 +22,14 @@ export const LOADOUT = {
 export const HUD_BAR_Y = 494;
 // (a barra de força numerada ocupa 160..504; os slots vêm depois dela)
 export const HUD_SLOT = i => ({ x: 512 + i * 160, y: HUD_BAR_Y, w: 156, h: 56 });
+
+// botão MENU no alto da partida (entre o painel do vento e o da rodada) e o menu de pausa (Esc)
+export const MENU_BTN = { x: 636, y: 10, w: 104, h: 48 };
+export const PAUSE = {
+  panel: { x: 280, y: 112, w: 440, h: 350 },
+  item: (i, confirm) => ({ x: 310, y: 180 + i * 46 + (confirm ? 40 : 0), w: 380, h: 40 }),   // confirmação: desce para caber o aviso
+};
+// ids dos itens do menu de pausa (o desenho dá o texto; o controller dá a ação)
+const PAUSE_ITEMS = ['resume', 'music', 'sfx', 'help', 'quit'];
+const PAUSE_CONFIRM = ['yes', 'no'];
+export const pauseIds = () => (ui.menu?.confirm ? PAUSE_CONFIRM : PAUSE_ITEMS);

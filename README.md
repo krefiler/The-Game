@@ -11,6 +11,8 @@ python3 server.py          # porta 8000 (ou: python3 server.py 9000)
 Abra `http://127.0.0.1:8000/` e crie uma conta (cada conta guarda seu nível e seu arsenal no servidor, em `data/contas.db`). Em outras máquinas da mesma rede, use o IP que o servidor mostra ao iniciar.
 O jogo usa módulos JavaScript, então precisa ser aberto pelo servidor (abrir o `index.html` direto do disco não funciona).
 
+**Menu e som:** durante a partida, **Esc** (ou o botão MENU) abre a pausa, onde dá para continuar, ligar/desligar música e efeitos e sair da partida. **M** liga/desliga a música. O som é gerado pelo próprio navegador (sem arquivos de áudio) e começa depois do primeiro clique ou tecla.
+
 ## Mirar com a força 95 (fórmula "full")
 
 Com a força em **95** (segurando Espaço a barra sobe e fica no 100; solte quando o número mostrar 95):

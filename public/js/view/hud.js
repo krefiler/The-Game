@@ -1,14 +1,15 @@
 import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV, LOOK, LOOK_CATS, LOOK_LABELS, lookOption } from '../config.js';
-import { game, session, ui, current, isOnline, localPlayer } from '../model/state.js';
+import { game, session, ui, current, isOnline, localPlayer, inMatch } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
-import { LOADOUT, HUD_SLOT } from './layout.js';
+import { LOADOUT, HUD_SLOT, MENU_BTN, PAUSE, pauseIds } from './layout.js';
+import { cfg as soundCfg } from './sound.js';
 import { drawMinimap, drawScreenRuler } from './minimap.js';
 import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
-import { drawHero, auraColor } from './sprites.js';
+import { drawHero, auraColor, heroHasBows } from './sprites.js';
 import { scene, drawSceneBox } from './background.js';
 import { looksAt } from '../model/progress.js';
 import { groundTilt, realAngle } from '../model/players.js';
@@ -277,11 +278,11 @@ const HELP = [
   { s: '1 2 3: armas equipadas · tiro normal sempre livre · a partida é só no teclado' },
   { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1 · e combinam' },
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
-  { s: 'quedas machucam · armaduras dão bônus pequenos (aba Personagem)' },
+  { s: 'quedas machucam · armaduras e arcos dão bônus pequenos (aba Personagem)' },
   { s: 'caixas na rodada 8 · mar sobe a partir da 16' },
   { s: 'botão direito arrastado, W A S D ou clique no mini mapa: mexer o mapa' },
   { s: `força ${FULL_POWER}: ângulo = 90 − dist + ${WIND_MULT}×vento a favor + desnível×dist÷${HEIGHT_DIV}`, c: UI.yellow },
-  { s: 'T: tabela de força por distância (ângulo fixo)', c: UI.yellow },
+  { s: 'T: tabela de força · M: música · Esc: menu da partida (sair)', c: UI.yellow },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
@@ -407,13 +408,15 @@ function drawCharacterTab(L, lv) {
       lockIcon(mid - 92, r.y + r.h / 2);
     }
   });
-  // descrição da linha atual: armadura mostra o bônus; o resto é só visual
+  // descrição da linha atual: armadura e arco mostram o bônus; o resto é só visual
   const cat = LOOK_CATS[L.row], o = LOOK[cat][L.browse[cat] ?? LOOK[cat].findIndex(x => x.id === L.look[cat])];
-  const desc = cat === 'armor' ? `${o.name}: ${o.bonus} (não muda o desenho)` : `${LOOK_LABELS[cat]}: só visual, sem bônus`;
+  const desc = cat === 'armor' ? `${o.name}: ${o.bonus} (não muda o desenho)`
+    : cat === 'bow' ? (heroHasBows(look) ? `${o.name}: ${o.bonus}` : 'Arco: este herói ainda usa o arco clássico (sem bônus)')
+    : `${LOOK_LABELS[cat]}: só visual, sem bônus`;
   txt(o.level <= lv ? desc : `${o.name}: libera no nível ${o.level}`, 500, 410, 14, UI.text, 'center');
   if (locked.length) txt(`prévia com ${locked.length} peça${locked.length > 1 ? 's' : ''} bloqueada${locked.length > 1 ? 's' : ''}: não ${locked.length > 1 ? 'serão salvas' : 'será salva'} (fica o que está liberado)`, 500, 434, 12, UI.pink, 'center');
-  else if (L.balanced) txt('modo equilibrado ligado: os bônus de armadura ficam desligados nesta partida', 500, 434, 12, UI.pink, 'center');
-  else txt('só a armadura dá bônus  ·  a cor do time aparece na barra de vida, na seta e na flecha', 500, 434, 12, UI.muted, 'center');
+  else if (L.balanced) txt('modo equilibrado ligado: os bônus de armadura e de arco ficam desligados nesta partida', 500, 434, 12, UI.pink, 'center');
+  else txt('só armadura e arco dão bônus  ·  a cor do time aparece na barra de vida, na seta e na flecha', 500, 434, 12, UI.muted, 'center');
 }
 
 // resultado de XP no fim da partida
@@ -431,6 +434,36 @@ function xpLines() {
   return L;
 }
 
+// botão MENU no alto da partida (também abre com Esc)
+function drawMenuButton() {
+  const b = MENU_BTN;
+  panel(b.x, b.y, b.w, b.h);
+  txt('MENU', b.x + b.w / 2, b.y + 20, 16, UI.text, 'center');
+  txt('Esc', b.x + b.w / 2, b.y + 38, 10, UI.muted, 'center');
+}
+
+// menu de pausa: continuar, música, efeitos, instruções e sair da partida (com confirmação)
+function drawPauseMenu() {
+  const m = ui.menu, ids = pauseIds(), P = PAUSE.panel;
+  ctx.fillStyle = 'rgba(6,10,32,.6)'; ctx.fillRect(0, 0, 1000, 560);
+  panel(P.x, P.y, P.w, P.h);
+  const label = {
+    resume: 'Continuar', help: 'Instruções', quit: 'Sair da partida',
+    music: 'Música: ' + (soundCfg.music ? 'ligada' : 'desligada'),
+    sfx: 'Efeitos sonoros: ' + (soundCfg.sfx ? 'ligados' : 'desligados'),
+    yes: 'Sim, sair da partida', no: 'Não, voltar',
+  };
+  txt(m.confirm ? 'SAIR DA PARTIDA?' : 'PAUSA', 500, P.y + 40, 24, UI.gold, 'center');
+  if (m.confirm) txt(isOnline() ? 'o adversário será avisado' : 'o progresso desta partida se perde', 500, P.y + 84, 12, UI.muted, 'center');
+  ids.forEach((id, i) => {
+    const r = PAUSE.item(i, m.confirm), sel = i === m.cursor, y = r.y;
+    ctx.fillStyle = sel ? 'rgba(126,232,224,.18)' : 'rgba(255,255,255,.04)'; ctx.fillRect(r.x, y, r.w, r.h);
+    if (sel) { ctx.fillStyle = UI.teal; ctx.fillRect(r.x, y, 4, r.h); ctx.fillRect(r.x + r.w - 4, y, 4, r.h); }
+    txt(label[id], 500, y + r.h / 2, 16, sel ? UI.teal : id === 'quit' || id === 'yes' ? UI.pink : UI.text, 'center');
+  });
+  txt(isOnline() ? 'online: o jogo continua rodando durante a pausa' : '↑ ↓ escolhem  ·  Enter confirma  ·  Esc volta', 500, P.y + P.h - 26, 11, UI.muted, 'center');
+}
+
 export function drawOverlay() {
   const ph = game.phase;
   if (ph === 'login') {
@@ -441,6 +474,7 @@ export function drawOverlay() {
       { s: `${ui.user || ''}   ·   ${levelLine()}`, c: UI.green },
       { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal },
       { s: '[4] personagem   ·   [0] instruções   ·   [5] sair da conta', c: UI.muted },
+      { s: '[M] música ' + (soundCfg.music ? 'ligada' : 'desligada'), c: UI.muted },
       { s: netLine(), c: UI.green },
     ];
     if (ui.msg) L.push({ s: ui.msg, c: UI.pink });
@@ -458,7 +492,7 @@ export function drawOverlay() {
     const p = current();
     if (ph !== 'over') drawScreenRuler();   // antes do HUD, para o mostrador redondo ficar por cima da régua
     drawHud(p);
-    if (ph !== 'over') drawMinimap();
+    if (ph !== 'over') { drawMinimap(); drawMenuButton(); }
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
     if (ph === 'banner') {
       const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado
@@ -483,4 +517,5 @@ export function drawOverlay() {
   }
   if (ui.showHelp) centerPanel(HELP, 900, 32);
   else if (ui.showTable) drawAimTable();
+  else if (ui.menu && inMatch()) drawPauseMenu();
 }

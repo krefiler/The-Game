@@ -33,11 +33,12 @@ XP_FIRST, XP_PER_LEVEL = 150, 50
 # visual do personagem: nível que libera cada opção (manter em sincronia com LOOK em public/js/config.js)
 LOOK_LEVEL = {
     "hero": {"cat": 1, "hood": 1, "drop": 1},
+    "bow": {"none": 1, "b1": 2, "b1fx": 3, "b2": 4, "b2fx": 5, "b3": 6, "b3fx": 7, "b4": 8, "b4fx": 9, "b5": 10, "b6": 11, "b6fx": 12},
     "armor": {"none": 1, "leather": 3, "iron": 5, "gold": 7, "arcane": 10, "legend": 12},
     "aura": {"none": 1, "simple": 5, "fire": 8, "ice": 8, "shock": 8, "rainbow": 12},
     "trail": {"none": 1, "sparkle": 10},
 }
-DEFAULT_LOOK = {"hero": "cat", "armor": "none", "aura": "none", "trail": "none"}
+DEFAULT_LOOK = {"hero": "cat", "bow": "none", "armor": "none", "aura": "none", "trail": "none"}
 # limite de XP aceito por partida: o máximo possível é (20+50+50+25*1+10*n) * 1,5 — com folga para várias combinações
 MAX_XP_PER_MATCH = 400
 

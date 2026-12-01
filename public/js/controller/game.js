@@ -11,7 +11,8 @@ import { cpuBeginTurn, cpuStep, cpuReset } from './cpu.js';
 import { joinQueue, leaveOnline, requestRematch, sendState, sendTimeout } from './network.js';
 import { profile, myUnlocked, myLevel, saveProfile, addXp } from './profile.js';
 import { logout } from './auth.js';
-import { LOADOUT, inRect } from '../view/layout.js';
+import { LOADOUT, MENU_BTN, PAUSE, pauseIds, inRect } from '../view/layout.js';
+import { toggleMusic, toggleSfx, playUi } from '../view/sound.js';
 
 // Fluxo do jogo: menus, equipamento, fases da rodada (vez → mira → força → tiro → acomodação),
 // controle do jogador local e XP no fim da partida.
@@ -20,7 +21,7 @@ let frame = 0;
 let xpAwarded = false;
 let lastSetup = {};             // para a revanche local (arsenais, visuais, modo equilibrado)
 
-on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); resetLook(); });
+on('match:start', () => { ui.menu = null; ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); resetLook(); });
 
 /* ---------- olhar o mapa (W A S D, botão direito arrastado, clique no mini mapa) ---------- */
 // (ui.look é a vista livre da câmera; não confundir com o "look" do personagem, que é o visual)
@@ -54,6 +55,7 @@ function lookAt(x, y) {
 }
 
 function lookStep() {
+  if (ui.menu) return;
   if (game.turnNo !== lookTurn) { lookTurn = game.turnNo; resetLook(); }
   const dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), dy = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   if (!dx && !dy) return;
@@ -185,14 +187,56 @@ function awardXp() {
   ui.xpResult = { ...r, ...addXp(r.total) };
 }
 
+/* ---------- menu de pausa (Esc ou botão MENU durante a partida) ---------- */
+// offline o jogo pausa; online segue rodando (não dá para pausar o oponente), mas as teclas de jogo ficam presas ao menu
+function openMenu() {
+  if (!inMatch() || game.phase === 'over') return;
+  if (game.phase === 'charging' && humanTurn()) { game.phase = 'aim'; game.power = 0; }   // cancela a carga: soltar o Espaço depois não atira
+  ui.menu = { cursor: 0, confirm: false };
+  playUi('ok');
+}
+function closeMenu() { ui.menu = null; playUi('back'); }
+
+function menuAct(id) {
+  const m = ui.menu;
+  if (id === 'resume') closeMenu();
+  else if (id === 'music') toggleMusic();
+  else if (id === 'sfx') { toggleSfx(); playUi('ok'); }
+  else if (id === 'help') ui.showHelp = true;
+  else if (id === 'quit') { m.confirm = true; m.cursor = 1; playUi('ok'); }   // começa em "Não", para não sair sem querer
+  else if (id === 'no') { m.confirm = false; m.cursor = pauseIds().length - 1; playUi('back'); }
+  else if (id === 'yes') leaveMatch();
+}
+
+// volta ao menu principal; no online avisa o servidor (o oponente vê "saiu da partida")
+export function leaveMatch() {
+  ui.menu = null; ui.showHelp = false; ui.showTable = false;
+  if (isOnline()) leaveOnline();
+  cpuReset(); resetLook();
+  game.phase = 'menu';
+  ui.msg = 'você saiu da partida';
+  playUi('back');
+}
+
+function menuKey(code) {
+  const m = ui.menu, ids = pauseIds();
+  if (code === 'ArrowDown') { m.cursor = (m.cursor + 1) % ids.length; playUi('move'); }
+  else if (code === 'ArrowUp') { m.cursor = (m.cursor + ids.length - 1) % ids.length; playUi('move'); }
+  else if (code === 'Enter' || code === 'Space') menuAct(ids[m.cursor]);
+  else if (code === 'Escape') m.confirm ? menuAct('no') : closeMenu();
+}
+
+const menuItemAt = pt => pauseIds().findIndex((_, i) => inRect(pt, PAUSE.item(i, ui.menu.confirm)));
+
 /* ---------- partida ---------- */
 // instruções ou tabela abertas pausam o jogo local (no online não dá para pausar o oponente)
-export const isPaused = () => (ui.showHelp || ui.showTable) && !isOnline();
+export const isPaused = () => (ui.showHelp || ui.showTable || ui.menu) && !isOnline();
 
 const humanTurn = () => current() && !current().cpu && !remoteTurn();
 const canCollect = () => !isOnline() || game.cur === session.me;
 
 function walkKeys(p, cost) {
+  if (ui.menu) return;   // menu aberto (online): as teclas são do menu
   if (holdingLeft()) walk(p, -moveStep(p), cost);
   else if (holdingRight()) walk(p, moveStep(p), cost);
 }
@@ -202,6 +246,7 @@ function walkKeys(p, cost) {
 let aimRepeat = 0;
 function stepAngle(p, d) { p.angle = Math.max(0, Math.min(90, Math.round(p.angle) + d)); }
 function aimKeysStep(p) {
+  if (ui.menu) return;
   const d = keys.ArrowUp ? 1 : keys.ArrowDown ? -1 : 0;
   if (!d) return;
   if (--aimRepeat > 0) return;
@@ -211,6 +256,7 @@ function aimKeysStep(p) {
 
 // jogador humano nesta máquina, só pelo teclado: andar e mirar (fase 'aim') ou carregar a força (fase 'charging')
 function humanStep(p) {
+  if (ui.menu) return;
   if (game.phase === 'aim') {
     walkKeys(p, 0.4);
     p.moving = (holdingLeft() || holdingRight()) && p.stamina > 0;
@@ -238,7 +284,7 @@ function waitingPlayer() {
 export function update() {
   frame++;
   refreshCursor();
-  if (!inMatch()) return;
+  if (!inMatch()) { ui.menu = null; return; }
   lookStep();
   { const me = waitingPlayer(); if (me) aimKeysStep(me); }   // segurar ↑ ↓ na vez do adversário
   stepWorld(canCollect());
@@ -266,7 +312,7 @@ export function update() {
       game.repoT--;
       if (p.alive && !p.cpu && !remoteTurn()) {
         walkKeys(p, 0);
-        p.moving = holdingLeft() || holdingRight();
+        p.moving = !ui.menu && (holdingLeft() || holdingRight());
         if (isOnline() && frame % 2 === 0) sendState(p);
       }
     }
@@ -281,8 +327,11 @@ export function update() {
 /* ---------- teclado ---------- */
 export function onKeyDown(code) {
   if (game.phase === 'login') return;   // o formulário de login cuida do teclado
+  if (code === 'KeyM') { toggleMusic(); return; }
   if (code === 'Digit0' || code === 'Numpad0') { ui.showHelp = !ui.showHelp; return; }
   if (ui.showHelp) { if (code === 'Escape') ui.showHelp = false; return; }
+  if (ui.menu && inMatch()) { menuKey(code); return; }
+  if (code === 'Escape' && inMatch() && game.phase !== 'over' && !ui.showTable) { openMenu(); return; }
   // T: tabela de força (fecha com T ou Esc; enquanto aberta, as outras teclas não agem)
   if (code === 'KeyT') { ui.showTable = !ui.showTable; return; }
   if (ui.showTable) { if (code === 'Escape') ui.showTable = false; return; }
@@ -333,7 +382,7 @@ export function onKeyDown(code) {
 }
 
 export function onKeyUp(code) {
-  if (code === 'Space' && game.phase === 'charging' && humanTurn()) fire(current(), Math.round(game.power));   // sai o número que a barra mostra
+  if (code === 'Space' && game.phase === 'charging' && humanTurn() && !ui.menu) fire(current(), Math.round(game.power));   // sai o número que a barra mostra
 }
 
 function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
@@ -358,6 +407,8 @@ const rowAt = pt => LOOK_CATS.findIndex((_, i) => inRect(pt, LOADOUT.row(i)));
 // cursor do mouse: mãozinha no que é clicável, mira na vez de atirar
 function cursorFor(pt, at) {
   if (ui.showHelp || ui.showTable) return 'pointer';
+  if (ui.menu && inMatch()) return menuItemAt(pt) >= 0 ? 'pointer' : 'default';
+  if (inMatch() && game.phase !== 'over' && inRect(pt, MENU_BTN)) return 'pointer';
   if (at?.map) return 'pointer';
   if (game.phase === 'character') return [LOADOUT.back, LOADOUT.ok].some(r => inRect(pt, r)) || rowAt(pt) >= 0 ? 'pointer' : 'default';
   if (game.phase === 'loadout') {
@@ -375,6 +426,7 @@ let lastPt = null, lastAt = null;
 export function onMouseMove(pt, at = {}) {
   lastPt = pt; lastAt = at;
   ui.cursor = cursorFor(pt, at);
+  if (ui.menu && inMatch()) { const i = menuItemAt(pt); if (i >= 0 && i !== ui.menu.cursor) { ui.menu.cursor = i; playUi('move'); } return; }
   if (mapDrag) { const m = at.mapAny; if (m) lookAt(m.x, m.y); return; }
   if (game.phase === 'loadout') {
     if (ui.loadout.tab === 'arsenal') { const i = cardAt(pt); if (i >= 0) ui.loadout.cursor = i; }
@@ -385,6 +437,8 @@ export function onMouseMove(pt, at = {}) {
 export function onMouseDown(pt, at = {}) {
   if (ui.showHelp) { ui.showHelp = false; return; }
   if (ui.showTable) { ui.showTable = false; return; }
+  if (ui.menu && inMatch()) { const i = menuItemAt(pt); if (i >= 0) { ui.menu.cursor = i; menuAct(pauseIds()[i]); } return; }
+  if (inMatch() && game.phase !== 'over' && inRect(pt, MENU_BTN)) { openMenu(); return; }
   if (game.phase === 'character') {
     if (inRect(pt, LOADOUT.ok)) saveCharacter();
     else if (inRect(pt, LOADOUT.back)) closeCharacter();

@@ -12,6 +12,7 @@ import { fx, updateFx, drawEffects, drawEffectGlow, drawTexts, statusParticles }
 import { canvas, ctx, initScreen, txt } from './screen.js';
 import { drawOverlay } from './hud.js';
 import { preloadHeroes } from './sprites.js';
+import { soundTick } from './sound.js';
 import { updateCamera, snapCamera, camBX, camBY } from './camera.js';
 
 // View principal: monta o quadro a partir do estado do model. Não altera regras do jogo.
@@ -35,6 +36,7 @@ export function tickView() {
   if (inMatch()) game.players.forEach(p => statusParticles(p, clock.t));
   updateFx();
   updateCamera();
+  soundTick();
 }
 
 function drawWorld() {

@@ -223,6 +223,6 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   5. se a CPU puder usá-la, `CPU_WEAPONS`
 - Mudou uma regra? Atualize as instruções do jogo (`HELP` em `view/hud.js`) e, se for estrutural, o `README.md`.
 - **Contas reais:** o servidor roda na rede enquanto se trabalha, então há jogadores de verdade em `data/contas.db`. **Nunca apague o banco**: remova só as contas de teste pelo nome (`DELETE FROM users WHERE username_key='teste_...'`, e as sessões delas).
-- **Git:** não commite direto na `main`. Crie uma branch, faça commit e push, e faça o merge na `main` só quando o usuário pedir.
+- **Git:** não commite direto na `main`. Crie uma branch e faça commit. **Não faça push automaticamente**: só dê push quando o usuário pedir. O merge na `main` também só quando o usuário pedir.
   - `.DS_Store` está no `.gitignore`.
   - Os commits terminam com a linha `Co-Authored-By` indicada pelo ambiente.

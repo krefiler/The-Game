@@ -1,0 +1,38 @@
+/* Layout: só o canvas do jogo (mundo em 500x280 px ampliado 2x), ocupando ~90% da tela e centralizado.
+   Tema: pixel art inspirado em Sea of Stars — pôr do sol dourado, mar turquesa, painéis azul-noite com moldura dourada. */
+:root {
+  --bg: #0b1030;
+  --gold: #f2cf7a;
+  --line: #3c4a86;
+  --focus: #7ee8e0;
+  color-scheme: dark;
+}
+
+html, body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--bg);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+canvas {
+  width: min(90vw, calc(90vh * 1000 / 560));
+  height: auto;
+  display: block;
+  background: #000;
+  outline: none;
+  touch-action: none;
+  image-rendering: pixelated;
+  border: 4px solid var(--gold);
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--line);
+}
+
+canvas:focus-visible {
+  box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--focus);
+}

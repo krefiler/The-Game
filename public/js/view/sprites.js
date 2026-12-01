@@ -34,14 +34,14 @@ export const SPR_GRAVE = makeSprite(GRAVE, GRAVE_PAL);
    Cada folha é uma tira de quadros de 42x42 virados para a direita, com os pés na linha 41.
    - Idle (4), Walk (6), Hurt (4), Death (8): o corpo inteiro, já com o arco na mão.
    - Attack (6): o corpo sem o braço do arco; por cima vai uma das folhas de braço, que dão a mira:
-     '3' = reto (0°), '2' = diagonal (~35°), '1' = para cima (~80°).
+     '4' = para baixo (~-35°), '3' = reto (0°), '2' = diagonal (~35°), '1' = para cima (~80°).
      Quadros do braço: 0 mirando, 1–2 puxando a corda, 3 soltou, 4–5 pegando outra flecha. */
 export const HERO_FRAME = 42;
 export const HERO_FEET = 41;        // linha dos pés dentro do quadro
 export const HERO_CX = 15;          // coluna do centro do corpo (o ponto que fica sobre p.x)
 export const HERO_TOP = 27;         // altura do herói em px de buffer (do topo da cabeça aos pés)
-const SHEETS = ['Idle', 'Walk', 'Attack', 'Hurt', 'Death', '1', '2', '3'];
-export const HERO_FRAMES = { Idle: 4, Walk: 6, Attack: 6, Hurt: 4, Death: 8, 1: 6, 2: 6, 3: 6 };
+const SHEETS = ['Idle', 'Walk', 'Attack', 'Hurt', 'Death', '1', '2', '3', '4'];
+export const HERO_FRAMES = { Idle: 4, Walk: 6, Attack: 6, Hurt: 4, Death: 8, 1: 6, 2: 6, 3: 6, 4: 6 };
 
 const cache = {};   // número da folha → { Idle: Image, ... } (originais)
 function sheetsOf(n) {
@@ -91,14 +91,15 @@ export const heroSheet = look => lookOption('hero', look?.hero).sheet;
 // carrega já no início para não piscar na primeira partida
 export function preloadHeroes() { for (const n of [1, 2, 3]) sheetsOf(n); }
 
-// folha do braço para o ângulo de mira (0 a 90°)
-export const armFor = angle => angle >= 58 ? '1' : angle >= 17 ? '2' : '3';
+// folha do braço para o ângulo REAL do tiro (mira + inclinação do chão, de -35 a 125°)
+export const armFor = angle => angle >= 58 ? '1' : angle >= 17 ? '2' : angle >= -15 ? '3' : '4';
 
 /* Desenha o herói com os pés em (x, y) no contexto k, ampliado sc vezes.
    pose: { anim: 'Idle' | 'Walk' | 'Hurt' | 'Death', frame }  ou  { anim: 'Attack', arm: '1'|'2'|'3', frame }
-   rot: giro em radianos em torno dos pés (inclinação do chão).
+   O herói é sempre desenhado em pé e sem giro: girar pixel art borra e serrilha, e em chão irregular
+   a inclinação muda a cada passo e faria o sprite tremer. A inclinação aparece no arco (armFor).
    Devolve false se as imagens ainda não carregaram. */
-export function drawHero(k, look, x, y, dir, pose, sc = 1, rot = 0) {
+export function drawHero(k, look, x, y, dir, pose, sc = 1) {
   const n = heroSheet(look);
   const body = litSheet(n, pose.anim), arm = pose.arm ? litSheet(n, pose.arm) : null;
   if (!body || (pose.arm && !arm)) return false;
@@ -107,7 +108,6 @@ export function drawHero(k, look, x, y, dir, pose, sc = 1, rot = 0) {
   k.save();
   k.imageSmoothingEnabled = false;
   k.translate(Math.round(x), Math.round(y));
-  if (rot) k.rotate(rot);
   if (dir < 0) k.scale(-1, 1);
   const dx = -HERO_CX * sc, dy = -HERO_FEET * sc, size = F * sc;
   k.drawImage(body, bodyF * F, 0, F, F, dx, dy, size, size);

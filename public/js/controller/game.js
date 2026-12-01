@@ -1,24 +1,77 @@
-import { FPS } from '../config.js';
+import { FPS, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
-import { walk, airborne } from '../model/players.js';
+import { walk, airborne, moveStep, aimStep, canUseSpecials } from '../model/players.js';
 import { fire, shotsActive } from '../model/weapons.js';
+import { matchXp, cpuLoadout } from '../model/progress.js';
 import { keys, holdingLeft, holdingRight } from './input.js';
 import { cpuBeginTurn, cpuStep, cpuReset } from './cpu.js';
 import { joinQueue, leaveOnline, requestRematch, sendState, sendTimeout } from './network.js';
+import { profile, myUnlocked, saveLoadout, addXp } from './profile.js';
 
-// Fluxo do jogo: menus, fases da rodada (vez → mira → força → tiro → acomodação) e controle do jogador local.
+// Fluxo do jogo: menus, equipamento, fases da rodada (vez → mira → força → tiro → acomodação),
+// controle do jogador local e XP no fim da partida.
 
 let frame = 0;
+let xpAwarded = false;
+let lastLoadouts = [[], []];   // para a revanche local
 
-on('match:start', () => { ui.msg = ''; cpuReset(); });
+on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); });
 
-export function startGame(mode) {
+function startGame(mode, loadouts = lastLoadouts) {
   if (mode !== 'online' && isOnline()) leaveOnline();
-  startMatch(mode);
+  if (mode === 'cpu') loadouts = [loadouts[0], cpuLoadout(game.cpuLevel, CPU_WEAPONS)];
+  lastLoadouts = loadouts;
+  startMatch(mode, undefined, loadouts);
+}
+export { startGame };
+
+/* ---------- tela de equipamento ---------- */
+// next: o que vem depois de confirmar ('cpu' | '2p' | 'online'); no 2p cada jogador escolhe na sua vez
+function openLoadout(next) {
+  ui.loadout = { next, who: 0, cursor: 0, picks: [...profile.loadout], chosen: [] };
+  game.phase = 'loadout';
 }
 
+function loadoutKey(code) {
+  const L = ui.loadout, cols = 5, n = WEAPON_IDS.length;
+  if (code === 'ArrowRight') L.cursor = (L.cursor + 1) % n;
+  else if (code === 'ArrowLeft') L.cursor = (L.cursor + n - 1) % n;
+  else if (code === 'ArrowDown') L.cursor = (L.cursor + cols) % n;
+  else if (code === 'ArrowUp') L.cursor = (L.cursor + n - cols) % n;
+  else if (code === 'Space') {
+    const id = WEAPON_IDS[L.cursor];
+    if (!myUnlocked().includes(id)) return;
+    if (L.picks.includes(id)) L.picks = L.picks.filter(x => x !== id);
+    else if (L.picks.length < MAX_EQUIP) L.picks.push(id);
+  }
+  else if (code === 'Enter') confirmLoadout();
+  else if (code === 'Escape') { ui.loadout = null; game.phase = 'menu'; }
+}
+
+function confirmLoadout() {
+  const L = ui.loadout;
+  if (L.who === 0) saveLoadout(L.picks);             // o perfil desta máquina guarda a escolha do jogador 1
+  L.chosen[L.who] = [...L.picks];
+  if (L.next === '2p' && L.who === 0) { L.who = 1; L.cursor = 0; return; }
+  ui.loadout = null;
+  if (L.next === 'online') joinQueue(L.chosen[0]);
+  else startGame(L.next, [L.chosen[0], L.chosen[1] || []]);
+}
+
+/* ---------- XP ---------- */
+// só conta contra a CPU (jogador 1) e no online (eu); no 2p local não há como saber de quem é o perfil
+function awardXp() {
+  xpAwarded = true;
+  const me = game.mode === 'cpu' ? 0 : game.mode === 'online' ? session.me : -1;
+  if (me < 0 || !game.stats[me]) { ui.xpResult = null; return; }
+  const mult = game.mode === 'cpu' ? LEVELS[game.cpuLevel].xp : 1;
+  const r = matchXp(game.stats[me], game.winner === game.players[me], mult);
+  ui.xpResult = { ...r, ...addXp(r.total) };
+}
+
+/* ---------- partida ---------- */
 // instruções abertas pausam o jogo local (no online não dá para pausar o oponente)
 export const isPaused = () => ui.showHelp && !isOnline();
 
@@ -26,8 +79,8 @@ const humanTurn = () => current() && !current().cpu && !remoteTurn();
 const canCollect = () => !isOnline() || game.cur === session.me;
 
 function walkKeys(p, cost) {
-  if (holdingLeft()) walk(p, -1.2, cost);
-  else if (holdingRight()) walk(p, 1.2, cost);
+  if (holdingLeft()) walk(p, -moveStep(p), cost);
+  else if (holdingRight()) walk(p, moveStep(p), cost);
 }
 
 // jogador humano nesta máquina: andar e mirar (fase 'aim') ou carregar a força (fase 'charging')
@@ -35,11 +88,11 @@ function humanStep(p) {
   if (game.phase === 'aim') {
     walkKeys(p, 0.4);
     p.moving = (holdingLeft() || holdingRight()) && p.stamina > 0;
-    if (keys.ArrowUp) p.angle = Math.min(90, p.angle + 0.6);
-    if (keys.ArrowDown) p.angle = Math.max(0, p.angle - 0.6);
+    if (keys.ArrowUp) p.angle = Math.min(90, p.angle + aimStep(p));
+    if (keys.ArrowDown) p.angle = Math.max(0, p.angle - aimStep(p));
   } else if (game.phase === 'charging') {
     p.moving = false;
-    game.power += 1.2 * game.powerDir;
+    game.power += 1.2 * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
     if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
@@ -52,7 +105,8 @@ export function update() {
   stepWorld(canCollect());
   const p = current(), ph = game.phase;
 
-  if (ph === 'banner') {
+  if (ph === 'over') { if (!xpAwarded) awardXp(); }
+  else if (ph === 'banner') {
     if (--game.bannerT <= 0) { game.phase = 'aim'; if (p.cpu) cpuBeginTurn(p); }
   }
   else if (ph === 'aim' || ph === 'charging') {
@@ -85,6 +139,7 @@ export function update() {
   }
 }
 
+/* ---------- teclado ---------- */
 export function onKeyDown(code) {
   if (code === 'Digit0' || code === 'Numpad0') { ui.showHelp = !ui.showHelp; return; }
   if (ui.showHelp) { if (code === 'Escape') ui.showHelp = false; return; }
@@ -92,16 +147,17 @@ export function onKeyDown(code) {
 
   if (ph === 'menu') {
     if (code === 'Digit1') game.phase = 'diff';
-    if (code === 'Digit2') startGame('2p');
-    if (code === 'Digit3') joinQueue();
+    if (code === 'Digit2') openLoadout('2p');
+    if (code === 'Digit3') openLoadout('online');
     return;
   }
   if (ph === 'diff') {
     const lv = { Digit1: 0, Digit2: 1, Digit3: 2, Digit4: 3 }[code];
-    if (lv != null) { game.cpuLevel = lv; startGame('cpu'); }
+    if (lv != null) { game.cpuLevel = lv; openLoadout('cpu'); }
     else if (code === 'Escape') game.phase = 'menu';
     return;
   }
+  if (ph === 'loadout') { loadoutKey(code); return; }
   if (ph === 'lobby') { if (code === 'Escape') { leaveOnline(); game.phase = 'menu'; } return; }
   if (ph === 'over') {
     if (code === 'Escape') { if (isOnline()) leaveOnline(); game.phase = 'menu'; }
@@ -111,8 +167,13 @@ export function onKeyDown(code) {
 
   if (!humanTurn()) return;
   if (code === 'Space' && ph === 'aim') { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
-  const k = { Digit1: 1, Digit2: 2, Digit3: 3, Digit4: 4, Digit5: 5, Digit6: 6, Digit7: 7 }[code];
-  if (k && ph === 'aim') { const p = current(); game.item = game.item === k ? null : (p.items[k] > 0 ? k : game.item); }
+  // teclas 1–3: armas equipadas (de novo = volta ao tiro normal); eletrificado não usa armas especiais
+  const slot = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];
+  if (slot != null && ph === 'aim') {
+    const p = current(), id = p.loadout[slot];
+    if (!id || !canUseSpecials(p)) return;
+    game.item = game.item === id ? null : (p.items[id] > 0 ? id : game.item);
+  }
 }
 
 export function onKeyUp(code) {

@@ -1,16 +1,16 @@
-import { ITEM_KEYS } from '../config.js';
 import { rnd } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game } from './state.js';
 import { solidAt, surfaceY } from './terrain.js';
 
-// Suprimentos: caixa cai de paraquedas num ponto de terra; quem encostar ganha +1 da arma sorteada.
+// Suprimentos: caixa cai de paraquedas num ponto de terra; quem encostar ganha +1 munição
+// de uma das armas equipadas (slot sorteado na criação, para o online dar o mesmo resultado).
 
 // sorteia o próximo drop (só a máquina com autoridade sorteia; no online o resultado vai na mensagem de turno)
 export function makeDrop(id) {
   for (let i = 0; i < 60; i++) {
     const x = Math.round(rnd(60, 940));
-    if (surfaceY(x) < game.seaY - 6) return { id, x, k: ITEM_KEYS[Math.random() * ITEM_KEYS.length | 0] };
+    if (surfaceY(x) < game.seaY - 6) return { id, x, slot: Math.random() * 3 | 0 };
   }
   return null;
 }
@@ -41,9 +41,10 @@ export function collect(id, pi, local = false) {
   c.dead = true;
   game.crates = game.crates.filter(q => q !== c);
   const p = game.players[pi];
-  p.items[c.k]++;
-  emit('crate:collected', { id, pi, p, k: c.k, local });
+  const w = p.loadout.length ? p.loadout[c.slot % p.loadout.length] : null;  // sem armas equipadas: a caixa só some
+  if (w) p.items[w]++;
+  emit('crate:collected', { id, pi, p, weapon: w, local });
 }
 
-export const snapshotCrates = () => game.crates.map(c => ({ id: c.id, x: c.x, y: c.y, k: c.k, landed: c.landed }));
+export const snapshotCrates = () => game.crates.map(c => ({ id: c.id, x: c.x, y: c.y, slot: c.slot, landed: c.landed }));
 export function setCrates(list) { game.crates = list.map(c => ({ ...c })); }

@@ -6,6 +6,7 @@ import { genTerrain } from './terrain.js';
 import { makePlayer, dropToGround, physPlayer, snapshotPlayers } from './players.js';
 import { stepShots } from './weapons.js';
 import { makeDrop, addDrop, updateCrates, snapshotCrates } from './crates.js';
+import { turnStartEffects, turnEndEffects, stepFlames, expireMapFx } from './elements.js';
 
 // Partida: mundo, início, turnos e o passo de física de cada frame.
 
@@ -16,16 +17,21 @@ export function newWorld(seed = (Math.random() * 1e9) | 0) {
   genTerrain(game.rng);
 }
 
-export function startMatch(mode, seed) {
+// loadouts = [armas do jogador 1, armas do jogador 2]
+export function startMatch(mode, seed, loadouts = [[], []]) {
   game.mode = mode;
   newWorld(seed);
   const r = game.rng;
   game.players = [
-    makePlayer('Jogador 1', 0, r(70, 170), 1, false),
-    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu'),
+    makePlayer('Jogador 1', 0, r(70, 170), 1, false, loadouts[0]),
+    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu', loadouts[1]),
   ];
   game.players.forEach(dropToGround);
-  Object.assign(game, { projectiles: [], pending: [], crates: [], winner: null, turnNo: 0, seaY: SEA_Y0, seaTarget: SEA_Y0 });
+  Object.assign(game, {
+    projectiles: [], pending: [], crates: [], flames: [], icePlatforms: [],
+    winner: null, turnNo: 0, seaY: SEA_Y0, seaTarget: SEA_Y0,
+    stats: game.players.map(() => ({ dmg: 0, seaKO: 0, combos: 0 })),
+  });
   game.wind = Math.round(r(-5, 5));
   emit('match:start');
   beginTurn(r(0, 1) < .5 ? 0 : 1, clamp(Math.round(game.wind + r(-4, 4)), -10, 10));
@@ -33,7 +39,10 @@ export function startMatch(mode, seed) {
 
 // rodada = turno de um jogador; w = vento (sorteado se omitido); drop = caixa de suprimentos desta rodada
 export function beginTurn(i, w, drop) {
+  // fim do turno anterior: debuffs de quem jogou perdem 1 turno; chamas e gelo do mapa envelhecem
+  if (game.turnNo > 0) { turnEndEffects(current()); expireMapFx(); }
   game.cur = i; game.turnNo++;
+  game.players.forEach(q => { q.lastHitBy = null; });
   const p = current();
   p.stamina = 100; p.moving = false;
   Object.assign(game, { timer: TURN_TIME, item: null, repoT: 0 });
@@ -42,6 +51,7 @@ export function beginTurn(i, w, drop) {
   // morte súbita: o mar sobe um pouco a cada rodada (anima durante o aviso de vez)
   const sd = game.turnNo - SUDDEN_FROM + 1;
   if (sd > 0) { game.seaTarget = Math.max(SEA_MIN, SEA_Y0 - sd * SEA_RISE); emit('sea:rising', { first: sd === 1 }); }
+  turnStartEffects(p);   // queimadura tira vida no início do turno de quem está queimando
   game.phase = 'banner'; game.bannerT = BANNER_TIME;
 }
 
@@ -51,7 +61,7 @@ export function endTurn() {
   const ps = snapshotPlayers();
   if (alive.length <= 1) {
     game.phase = 'over'; game.winner = alive[0] || null;
-    emit('match:over', { w: game.winner ? game.players.indexOf(game.winner) : -1, ps });
+    emit('match:over', { w: game.winner ? game.players.indexOf(game.winner) : -1, ps, stats: snapshotStats() });
     return;
   }
   let n = (game.cur + 1) % game.players.length;
@@ -59,14 +69,18 @@ export function endTurn() {
   const w = clamp(Math.round(game.wind + rnd(-4, 4)), -10, 10);
   const nt = game.turnNo + 1;
   const drop = nt >= DROP_FROM && (nt - DROP_FROM) % DROP_EVERY === 0 ? makeDrop(nt) : null;
-  emit('turn:ended', { next: n, wind: w, ps, drop, crates: snapshotCrates() });
+  emit('turn:ended', { next: n, wind: w, ps, drop, crates: snapshotCrates(), stats: snapshotStats() });
   beginTurn(n, w, drop);
 }
+
+// estatísticas de XP (a máquina com autoridade vê tudo, então a dela vale no online)
+export const snapshotStats = () => game.stats.map(s => ({ ...s }));
+export function applyStats(list) { if (Array.isArray(list)) game.stats = list.map(s => ({ ...s })); }
 
 // física de um frame: jogadores, tiros, caixas e mar subindo
 export function stepWorld(canCollect) {
   game.players.forEach(physPlayer);
   stepShots();
-  if (game.phase !== 'over') updateCrates(canCollect);
+  if (game.phase !== 'over') { updateCrates(canCollect); stepFlames(canCollect); }
   if (game.seaY > game.seaTarget) game.seaY = Math.max(game.seaTarget, game.seaY - SEA_SPEED);
 }

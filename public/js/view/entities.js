@@ -44,11 +44,17 @@ export function drawUnit(q) {
     bc.globalCompositeOperation = 'lighter'; bc.fillStyle = 'rgba(255,255,255,.6)';
     bc.fillRect(bx - 6, by - UNIT_H + 2 + bob, 12, UNIT_H - 1); bc.globalCompositeOperation = 'source-over';
   }
+  // congelado: bloco de gelo translúcido por cima do personagem
+  if (q.status.frozen) {
+    bc.fillStyle = 'rgba(150,220,255,.38)'; bc.fillRect(bx - 7, by - UNIT_H, 15, UNIT_H + 1);
+    bc.fillStyle = 'rgba(240,252,255,.8)'; bc.fillRect(bx - 7, by - UNIT_H, 15, 1); bc.fillRect(bx - 7, by - UNIT_H, 1, UNIT_H); bc.fillRect(bx - 4, by - UNIT_H + 3, 1, 3);
+  }
   // barra de vida
   const hy = by - UNIT_H - 4 + hop;
   bc.fillStyle = UI.outline; bc.fillRect(bx - 8, hy, 16, 4);
   bc.fillStyle = UI.empty; bc.fillRect(bx - 7, hy + 1, 14, 2);
   bc.fillStyle = q.hp > 50 ? UI.green : q.hp > 25 ? UI.yellow : UI.red; bc.fillRect(bx - 7, hy + 1, Math.ceil(14 * q.hp / 100), 2);
+  drawStatusIcons(q, bx + 10, hy);
   // seta da vez e linha de mira
   if (mine && (ph === 'aim' || ph === 'charging' || ph === 'banner')) {
     const ay = hy - 8 + Math.round(Math.sin(t * 0.12) * 1.5);
@@ -60,6 +66,25 @@ export function drawUnit(q) {
         bc.fillStyle = (i / 4) % 2 ? 'rgba(255,246,208,.9)' : 'rgba(255,216,106,.6)'; bc.fillRect(x, y, 1, 1);
       }
     }
+  }
+}
+
+// ícones minúsculos dos debuffs ao lado da barra de vida (chama, floco, raio)
+function drawStatusIcons(q, x, y) {
+  const s = q.status, put = (c, dx, dy) => { bc.fillStyle = c; bc.fillRect(x + dx, y + dy, 1, 1); };
+  if (s.burn) { bc.fillStyle = UI.outline; bc.fillRect(x - 1, y - 2, 5, 6); put('#ff7a3a', 1, -1); put('#ff7a3a', 0, 0); put('#ffb050', 1, 0); put('#ff7a3a', 2, 0); put('#ffe070', 1, 1); put('#ffb050', 0, 2); put('#ffb050', 2, 2); put('#ff7a3a', 1, 2); x += 6; }
+  if (s.frozen) { bc.fillStyle = UI.outline; bc.fillRect(x - 1, y - 2, 5, 6); for (const [dx, dy] of [[1, -1], [1, 0], [1, 1], [1, 2], [0, 0], [2, 0], [0, 2], [2, 2]]) put('#bff0ff', dx, dy); x += 6; }
+  if (s.shock) { bc.fillStyle = UI.outline; bc.fillRect(x - 1, y - 2, 5, 6); for (const [dx, dy] of [[2, -1], [1, 0], [0, 1], [1, 1], [2, 1], [1, 2], [0, 3]]) put('#ffe46a', dx, dy); }
+}
+
+// chamas deixadas pelo fogo: labaredas pequenas que tremulam
+export function drawFlames() {
+  const t = clock.t;
+  for (const f of game.flames) {
+    const x = Math.round(f.x / 2), y = Math.round(f.y / 2), h = 2 + ((t >> 2) + x) % 3;
+    bc.fillStyle = '#c8485a'; bc.fillRect(x - 1, y - 1, 3, 1);
+    bc.fillStyle = '#ff7a3a'; bc.fillRect(x - 1, y - h, 1, h); bc.fillRect(x + 1, y - h + 1, 1, h - 1);
+    bc.fillStyle = '#ffe070'; bc.fillRect(x, y - h - 1, 1, h);
   }
 }
 
@@ -78,6 +103,16 @@ export function drawProjectile(b) {
   } else if (b.kind === 'tele') {
     fillCircle(x, y, 2.6, O); fillCircle(x, y, 1.8, UI.teal); bc.fillStyle = '#ffffff'; bc.fillRect(x, y, 1, 1);
     if (b.age % 6 < 3) { bc.fillStyle = 'rgba(230,255,255,.8)'; bc.fillRect(x - 3, y, 7, 1); bc.fillRect(x, y - 3, 1, 7); }
+  } else if (b.kind === 'fire') {        // bola de fogo com rabo de chama
+    fillCircle(x, y, 2.8, O); fillCircle(x, y, 2.1, '#ff7a3a'); fillCircle(x, y, 1.1, '#ffe070');
+    bc.fillStyle = (clock.t >> 2) % 2 ? '#ffb050' : '#ff5a3a'; bc.fillRect(x - Math.sign(b.vx || 1) * 3, y - 1, 1, 1);
+  } else if (b.kind === 'ice') {         // cristal de gelo em losango
+    bc.fillStyle = O; bc.fillRect(x - 1, y - 3, 3, 7); bc.fillRect(x - 3, y - 1, 7, 3);
+    bc.fillStyle = '#9fe4ff'; bc.fillRect(x, y - 2, 1, 5); bc.fillRect(x - 2, y, 5, 1); bc.fillStyle = '#ffffff'; bc.fillRect(x, y, 1, 1);
+  } else if (b.kind === 'lightning') {   // esfera elétrica piscando
+    fillCircle(x, y, 2.6, O); fillCircle(x, y, 1.8, (clock.t >> 1) % 2 ? '#fff6a0' : '#ffe046');
+    bc.fillStyle = '#ffffff'; bc.fillRect(x, y, 1, 1);
+    if (clock.t % 4 < 2) { bc.fillStyle = 'rgba(255,250,200,.9)'; bc.fillRect(x + 2, y - 3, 1, 2); bc.fillRect(x - 3, y + 2, 2, 1); }
   } else if (b.kind === 'shard') {
     bc.fillStyle = O; bc.fillRect(x - 1, y - 1, 3, 3); bc.fillStyle = S.core; bc.fillRect(x, y, 1, 1);
   } else if (b.big || b.kind === 'frag') {

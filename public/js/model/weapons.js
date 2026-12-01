@@ -4,6 +4,7 @@ import { emit } from '../core/events.js';
 import { game } from './state.js';
 import { solidAt, carve } from './terrain.js';
 import { hurt } from './players.js';
+import { applyElement, spawnFlames, spawnIcePlatform } from './elements.js';
 
 export function muzzle(p, ang) {
   const a = ang * Math.PI / 180;
@@ -18,7 +19,8 @@ export function launchVel(p, ang, pow) {
 export function fire(p, pow) {
   emit('shot:fired', { p, x: p.x, y: p.y, dir: p.dir, angle: p.angle, pow, item: game.item });
   p.lastPower = pow; p.trail = [];
-  const ang = Math.round(p.angle), kind = game.item;
+  // arma não equipada ou sem munição (ex.: mensagem inválida da rede) vira tiro normal
+  const ang = Math.round(p.angle), kind = game.item && p.items[game.item] > 0 ? game.item : null;
   if (kind) p.items[kind]--;
   // origem congelada no momento do disparo: o 2º tiro do duplo sai daqui mesmo que o jogador se reposicione
   const o0 = { x: p.x, y: p.y, dir: p.dir };
@@ -28,18 +30,24 @@ export function fire(p, pow) {
     game.projectiles.push({ x: m.x, y: m.y, vx: v.vx, vy: v.vy, age: 0, owner: p, tr: [], ...o });
     emit('shot:launched', { x: m.x, y: m.y, vx: v.vx, vy: v.vy });
   };
-  const { normal, triple, bomb, grenade, drill, frag } = SHOT;
-  if (kind == 1) {
-    const t = { r: triple.r, dmg: triple.dmg };
-    shoot(-triple.spread, t); shoot(0, { ...t, trail: true }); shoot(triple.spread, t);
+  const { normal, triple, bomb, grenade, drill, frag, fire: fireS, ice, lightning } = SHOT;
+  switch (kind) {
+    case 'triple': {
+      const t = { r: triple.r, dmg: triple.dmg };
+      shoot(-triple.spread, t); shoot(0, { ...t, trail: true }); shoot(triple.spread, t);
+      break;
+    }
+    case 'double': shoot(0, { ...normal, trail: true }); game.pending.push({ t: SHOT.doubleDelay, fn: () => shoot(0, normal) }); break;
+    case 'bomb': shoot(0, { r: bomb.r, dmg: bomb.dmg, big: true, trail: true }); break;
+    case 'grenade': shoot(0, { r: grenade.r, dmg: grenade.dmg, kind: 'grenade', fuse: grenade.fuse, trail: true }); break;
+    case 'drill': shoot(0, { r: drill.r, dmg: drill.dmg, kind: 'drill', trail: true }); break;
+    case 'tele': shoot(0, { kind: 'tele', trail: true }); break;
+    case 'frag': shoot(0, { r: frag.r, dmg: frag.dmg, kind: 'frag', trail: true }); break;
+    case 'fire': shoot(0, { r: fireS.r, dmg: fireS.dmg, kind: 'fire', element: 'fire', trail: true }); break;
+    case 'ice': shoot(0, { r: ice.r, dmg: ice.dmg, kind: 'ice', element: 'ice', trail: true }); break;
+    case 'lightning': shoot(0, { r: lightning.r, dmg: lightning.dmg, kind: 'lightning', element: 'shock', trail: true }); break;
+    default: shoot(0, { ...normal, trail: true });
   }
-  else if (kind == 2) { shoot(0, { ...normal, trail: true }); game.pending.push({ t: SHOT.doubleDelay, fn: () => shoot(0, normal) }); }
-  else if (kind == 3) shoot(0, { r: bomb.r, dmg: bomb.dmg, big: true, trail: true });
-  else if (kind == 4) shoot(0, { r: grenade.r, dmg: grenade.dmg, kind: 'grenade', fuse: grenade.fuse, trail: true });
-  else if (kind == 5) shoot(0, { r: drill.r, dmg: drill.dmg, kind: 'drill', trail: true });
-  else if (kind == 6) shoot(0, { kind: 'tele', trail: true });
-  else if (kind == 7) shoot(0, { r: frag.r, dmg: frag.dmg, kind: 'frag', trail: true });
-  else shoot(0, { ...normal, trail: true });
   game.item = null; game.phase = 'flying';
 }
 
@@ -67,7 +75,11 @@ function stepProj(b) {
     const px = b.x, py = b.y;
     b.vx += game.wind * WIND_K / SUB; b.vy += GRAVITY / SUB; b.x += b.vx / SUB; b.y += b.vy / SUB;
     if (b.x < -300 || b.x > W + 300) { b.dead = true; return; }
-    if (b.y > game.seaY) { emit('water:splash', { x: b.x, big: false }); b.dead = true; return; }
+    if (b.y > game.seaY) {
+      emit('water:splash', { x: b.x, big: false }); b.dead = true;
+      if (b.kind === 'ice' && b.x >= 0 && b.x <= W) spawnIcePlatform(b.x);   // gelo no mar vira plataforma
+      return;
+    }
     if (b.kind !== 'grenade' && hitPlayer(b)) { impact(b, true); return; }   // a granada não para em jogador
     if (solidAt(b.x, b.y)) {
       if (b.kind === 'grenade') { bounce(b, px, py); continue; }
@@ -133,15 +145,18 @@ function teleport(b) {
 function explode(b) {
   b.dead = true;
   carve(b.x, b.y, b.r);
-  emit('shot:exploded', { x: b.x, y: b.y, r: b.r, big: !!b.big });
+  emit('shot:exploded', { x: b.x, y: b.y, r: b.r, big: !!b.big, element: b.element || null });
   for (const p of game.players) {
     if (!p.alive) continue;
     const ex = p.x - b.x, ey = (p.y - 9) - b.y, d = Math.hypot(ex, ey), reach = b.r + 12;
     if (d >= reach) continue;
-    hurt(p, Math.round(b.dmg * (1 - 0.7 * d / reach)));
+    p.lastHitBy = b.owner;
+    hurt(p, Math.round(b.dmg * (1 - 0.7 * d / reach)), false, b.owner);
+    if (p.alive && b.element) applyElement(p, b.element, b.owner);
     if (p.alive) {
       const f = b.dmg * KNOCK * (1 - 0.6 * d / reach), nx = d > 0.01 ? ex / d : 0, ny = d > 0.01 ? ey / d : -1;
       p.vx += nx * f; p.vy = Math.min(p.vy + ny * f, -f * 0.55); p.y -= 1;
     }
   }
+  if (b.element === 'fire') spawnFlames(b.x, b.y, b.r, b.owner);   // fogo queima a grama em volta
 }

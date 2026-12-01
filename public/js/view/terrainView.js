@@ -1,5 +1,5 @@
 import { on } from '../core/events.js';
-import { solidAt } from '../model/terrain.js';
+import { solidAt, iceAt } from '../model/terrain.js';
 import { BW, BH, bc, bay, hash } from './pixels.js';
 import { TC } from './palette.js';
 
@@ -12,6 +12,11 @@ export const sb = (bx, by) => solidAt(bx * 2, by * 2);   // chão no pixel do bu
 
 function terrainColor(bx, by) {
   const h = hash(bx, by);
+  if (iceAt(bx * 2, by * 2)) {   // plataforma de gelo: borda clara, miolo translúcido com reflexos
+    if (!sb(bx, by - 1)) return [236, 252, 255];
+    if (!sb(bx, by + 1)) return [92, 168, 214];
+    return h < .12 ? [214, 246, 255] : (bx + by) % 7 === 0 ? [176, 230, 246] : [140, 210, 238];
+  }
   if (sb(bx, by)) {
     let dep = 0; while (dep < 44 && sb(bx, by - dep - 1)) dep++;
     const burn = burnt[by * BW + bx];
@@ -68,6 +73,23 @@ on('terrain:carve', ({ x: cx, y: cy, r }) => {
     if ((x - bx) ** 2 + (y - by) ** 2 <= br * br) burnt[y * BW + x] = 1;
   }
   paintTerrain(Math.floor(bx - r / 2) - 3, Math.floor(by - r / 2) - 4, Math.ceil(bx + r / 2) + 3, Math.ceil(by + r / 2) + 17);
+});
+
+// gelo criado/derretido: repinta a região (limpa antes, porque pixels podem ter virado vazio)
+on('terrain:changed', ({ x0, y0, x1, y1 }) => {
+  const bx0 = Math.floor(x0 / 2) - 2, by0 = Math.floor(y0 / 2) - 8, bx1 = Math.ceil(x1 / 2) + 2, by1 = Math.ceil(y1 / 2) + 2;
+  tctx.clearRect(bx0, by0, bx1 - bx0 + 1, by1 - by0 + 1);
+  paintTerrain(bx0, by0, bx1, by1);
+});
+
+// fogo queima a grama (marca de queimado sem abrir buraco)
+on('terrain:scorch', ({ x, y }) => {
+  const bx = Math.round(x / 2), by = Math.round(y / 2);
+  for (let dy = -2; dy <= 3; dy++) for (let dx = -4; dx <= 4; dx++) {
+    const px = bx + dx, py = by + dy;
+    if (px >= 0 && py >= 0 && px < BW && py < BH) burnt[py * BW + px] = 1;
+  }
+  paintTerrain(bx - 5, by - 4, bx + 5, by + 6);
 });
 
 export function drawTerrain() { bc.drawImage(tex, 0, 0); }

@@ -1,6 +1,6 @@
 import { on, emit } from '../core/events.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
-import { startMatch, beginTurn } from '../model/match.js';
+import { startMatch, beginTurn, applyStats } from '../model/match.js';
 import { fire, stepShots, shotsActive } from '../model/weapons.js';
 import { collect, setCrates } from '../model/crates.js';
 import { applyPlayerStates } from '../model/players.js';
@@ -10,9 +10,11 @@ import { applyPlayerStates } from '../model/players.js';
    as duas máquinas simulam o projétil. No fim do turno o dono envia o estado oficial
    (vida/posição/itens/caixas) e o vento do próximo turno, corrigindo qualquer divergência.
    A página fica conectada desde que abre (para mostrar quantos estão online);
-   entrar na fila é um pedido explícito ('join'). O servidor cria uma sessão (uuid) a cada 2 na fila. */
+   entrar na fila é um pedido explícito ('join'). O servidor cria uma sessão (uuid) a cada 2 na fila.
+   Equipamento: ao parear, o convidado manda o dele ('hello'); o anfitrião cria a partida com os dois ('init'). */
 
 let ws = null;
+let myLoadout = [], guestLoadout = null;
 
 export function send(m) {
   if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
@@ -32,8 +34,9 @@ export function connect() {
   };
 }
 
-export function joinQueue() {
+export function joinQueue(loadout = []) {
   ui.msg = '';
+  myLoadout = [...loadout]; guestLoadout = null;
   if (!ws || ws.readyState !== 1) {
     ui.msg = location.protocol === 'file:' ? 'abra pelo servidor: python3 server.py' : 'sem conexão com o servidor';
     game.phase = 'menu'; return;
@@ -51,9 +54,9 @@ export function leaveOnline() {
 }
 
 export function hostNewMatch() {
-  const seed = (Math.random() * 1e9) | 0;
-  send({ t: 'init', seed });
-  startMatch('online', seed);
+  const seed = (Math.random() * 1e9) | 0, loadouts = [myLoadout, guestLoadout || []];
+  send({ t: 'init', seed, loadouts });
+  startMatch('online', seed, loadouts);
 }
 
 export function requestRematch() {
@@ -82,12 +85,13 @@ function onMessage(m) {
     if (game.phase !== 'lobby') { send({ t: 'quit' }); return; } // pareou bem quando o jogador cancelou
     session.me = m.you; session.id = m.id;
     console.log('sessão', m.id, 'você é o jogador', m.you + 1);
-    if (session.me === 0) hostNewMatch();
+    if (session.me === 1) send({ t: 'hello', loadout: myLoadout });  // o anfitrião espera o equipamento do convidado
     return;
   }
   if (!session.id) return;                                      // daqui pra baixo só vale dentro de uma partida
   if (m.t === 'left') { session.id = ''; session.me = -1; game.mode = 'cpu'; game.phase = 'menu'; ui.msg = 'o oponente saiu da partida'; return; }
-  if (m.t === 'init') { startMatch('online', m.seed); return; }
+  if (m.t === 'hello') { if (session.me === 0) { guestLoadout = Array.isArray(m.loadout) ? m.loadout.slice(0, 3) : []; hostNewMatch(); } return; }
+  if (m.t === 'init') { startMatch('online', m.seed, m.loadouts); return; }
   if (m.t === 'rematch') { if (session.me === 0 && game.phase === 'over') hostNewMatch(); return; }
   if (!game.players.length || game.cur === session.me) return; // daqui pra baixo: eventos do turno do oponente
   const p = current();
@@ -104,6 +108,7 @@ function onMessage(m) {
   } else if (m.t === 'turn' || m.t === 'over') {
     for (let i = 0; i < 3000 && shotsActive(); i++) stepShots();  // termina tiros atrasados (aba em segundo plano)
     applyPlayerStates(m.ps);
+    applyStats(m.stats);
     if (m.t === 'turn') { setCrates(m.crates); beginTurn(m.next, m.wind, m.drop); }
     else { game.phase = 'over'; game.winner = m.w >= 0 ? game.players[m.w] : null; }
   }

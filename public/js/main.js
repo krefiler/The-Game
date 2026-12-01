@@ -6,7 +6,9 @@ import { initView, tickView, render } from './view/renderer.js';
 import { bindInput } from './controller/input.js';
 import { update, onKeyDown, onKeyUp, isPaused, startGame } from './controller/game.js';
 import { connect } from './controller/network.js';
+import { loadProfile, setXp, profile } from './controller/profile.js';
 
+loadProfile();
 initView(document.getElementById('game'));
 bindInput({ down: onKeyDown, up: onKeyUp });
 newWorld();   // cenário de fundo do menu
@@ -25,5 +27,6 @@ function loop(now) {
 }
 requestAnimationFrame(loop);
 
-// acesso pelo console do navegador, para depurar e testar (ex.: jogo.start('2p'); jogo.game.players)
-window.jogo = { game, start: startGame, step: () => { update(); tickView(); }, render };
+// acesso pelo console do navegador, para depurar e testar
+// ex.: jogo.start('2p', [['fire','ice'], ['triple']]); jogo.game.players; jogo.setXp(5000)
+window.jogo = { game, profile, setXp, start: startGame, step: () => { update(); tickView(); }, render };

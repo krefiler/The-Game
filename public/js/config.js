@@ -12,7 +12,7 @@ export const TURN_TIME = 25;     // segundos por rodada
 export const BANNER_TIME = 60;   // frames do aviso "Vez de ..."
 export const REPO_TIME = 120;    // frames (2 s) para se reposicionar após atirar
 
-// suprimentos: caem na rodada DROP_FROM e depois a cada DROP_EVERY rodadas
+// suprimentos: caem na rodada DROP_FROM e depois a cada DROP_EVERY rodadas (+1 munição de uma arma equipada)
 export const DROP_FROM = 8, DROP_EVERY = 3;
 
 // mar e morte súbita: a partir de SUDDEN_FROM o mar sobe SEA_RISE px por rodada
@@ -22,26 +22,79 @@ export const SEA_Y0 = 462, SUDDEN_FROM = 16, SEA_RISE = 14, SEA_MIN = 140, SEA_S
 export const FALL_SAFE = 7, FALL_DMG = 6;  // acima desta velocidade de impacto, FALL_DMG de dano por unidade
 export const KNOCK = 0.21;                 // força do empurrão por ponto de dano da arma
 
-// CPU: chance de a CPU mirar um tiro certeiro em cada nível (não é mostrada ao jogador)
-export const LEVELS = [
-  { n: 'Fácil', hit: .20 }, { n: 'Médio', hit: .35 }, { n: 'Difícil', hit: .55 }, { n: 'Expert', hit: .80 },
-];
-
-// armas (tecla = número do item)
-export const ITEMS = { 1: 'Triplo', 2: 'Duplo', 3: 'Bomba', 4: 'Granada', 5: 'Broca', 6: 'Teleporte', 7: 'Fragmentação' };
-export const ITEM_KEYS = [1, 2, 3, 4, 5, 6, 7];
-export const START_ITEMS = { 1: 2, 2: 2, 3: 1, 4: 1, 5: 1, 6: 1, 7: 1 };
-export const CPU_ITEMS = [1, 2, 3, 7];  // só armas que caem onde a mira calculou
+/* ================= arsenal =================
+   O jogador equipa até MAX_EQUIP armas antes da partida, entre as liberadas pelo nível.
+   O tiro normal fica sempre disponível e não ocupa espaço. ammo = munição por partida. */
+export const MAX_EQUIP = 3;
+export const WEAPONS = {
+  triple:    { name: 'Tiro triplo',    ammo: 2, level: 1,  desc: '3 tiros em leque, dano menor' },
+  double:    { name: 'Tiro duplo',     ammo: 2, level: 1,  desc: '2 tiros seguidos' },
+  grenade:   { name: 'Granada',        ammo: 2, level: 2,  desc: 'quica e explode depois de 3 s' },
+  fire:      { name: 'Fogo',           ammo: 2, level: 2,  desc: 'queimadura: -6 de vida por turno, 3 turnos', element: 'fire' },
+  drill:     { name: 'Broca',          ammo: 2, level: 4,  desc: 'cava um túnel e explode lá dentro' },
+  ice:       { name: 'Gelo',           ammo: 2, level: 5,  desc: 'congelado: metade do movimento e mira lenta, 2 turnos', element: 'ice' },
+  frag:      { name: 'Fragmentação',   ammo: 1, level: 7,  desc: 'explode e solta 5 bombinhas' },
+  lightning: { name: 'Raio',           ammo: 2, level: 8,  desc: 'eletrificado: força oscila rápido e sem armas especiais, 1 turno', element: 'shock' },
+  tele:      { name: 'Teletransporte', ammo: 1, level: 10, desc: 'você aparece onde o tiro cair' },
+  bomb:      { name: 'Bomba grande',   ammo: 1, level: 12, desc: 'explosão enorme' },
+};
+export const WEAPON_IDS = Object.keys(WEAPONS);
+// armas que a CPU sabe usar (caem onde a mira calculou; granada quica, broca cava e teletransporte não servem)
+export const CPU_WEAPONS = ['triple', 'double', 'fire', 'ice', 'frag', 'lightning', 'bomb'];
 
 export const SHOT = {
   normal: { r: 28, dmg: 38 },
   triple: { r: 20, dmg: 22, spread: 6 },
   doubleDelay: 25,                         // frames entre os dois tiros do duplo
   bomb: { r: 46, dmg: 55 },
-  grenade: { r: 32, dmg: 42, fuse: 150 },  // explode 2,5 s depois do disparo
+  grenade: { r: 32, dmg: 42, fuse: 180 },  // explode 3 s depois do disparo
   drill: { r: 30, dmg: 40, len: 80, tunnel: 8 },
   frag: { r: 24, dmg: 26 },
   shard: { r: 16, dmg: 14 },
+  fire: { r: 24, dmg: 24 },
+  ice: { r: 24, dmg: 20 },
+  lightning: { r: 24, dmg: 22 },
 };
 // fragmentos: ângulos e velocidades fixos (sem sorteio) para o online simular igual nas duas máquinas
 export const SHARDS = [[-150, 3.4], [-120, 4.2], [-90, 4.8], [-60, 4.2], [-30, 3.4]];
+
+/* ================= elementos =================
+   Durações contadas em turnos da vítima. O mesmo elemento de novo renova a duração, sem acumular. */
+export const STATUS = {
+  burnDmg: 6, burnTurns: 3,      // fogo: dano no início de cada turno da vítima
+  frozenTurns: 2,                // gelo
+  frozenMove: 0.5,               // congelado anda metade
+  frozenAim: 0.5,                // e mira na metade da velocidade
+  shockTurns: 1,                 // raio
+  shockCharge: 2.5,              // eletrificado: a barra de força oscila 2,5x mais rápido
+};
+// combinações: um elemento atinge quem já está com outro debuff
+export const COMBOS = {
+  melt:     { name: 'DERRETIMENTO',   dmg: 12 },             // congelado + fogo: remove o gelo
+  thermal:  { name: 'CHOQUE TÉRMICO', dmg: 8, frozen: 1 },   // queimando + gelo: apaga o fogo, congela só 1 turno
+  shatter:  { name: 'ESTILHAÇAR',     dmg: 15 },             // congelado + raio: quebra o gelo e eletrifica
+  overload: { name: 'SOBRECARGA',     burn: 3, shock: 2 },   // queimando + raio: queimadura volta a 3, eletrificado dura 2
+};
+// elementos no mapa
+export const MAP_FX = {
+  flameTurns: 1,                 // fogo deixa chamas na grama por 1 turno (quem encosta pega fogo)
+  flameSpread: 14,               // alcance extra das chamas além da explosão
+  icePlatformW: 84, icePlatformH: 8,
+  icePlatformTurns: 2,           // gelo que cai no mar vira plataforma por 2 turnos
+};
+
+/* ================= progressão ================= */
+export const MAX_LEVEL = 12;
+export const XP = {
+  firstLevel: 150, perLevel: 50, // 150 XP para o nível 2, +50 a cada nível seguinte (200, 250...)
+  play: 20, perDamage: 0.5, damageCap: 50, win: 50, seaKO: 25, combo: 10,
+};
+
+// CPU: cada dificuldade equivale a um nível de jogador (armas desse nível) e dá mais XP conforme fica difícil.
+// hit = chance de mirar um tiro certeiro (não é mostrada ao jogador); wind = quanto do vento ela considera ao errar.
+export const LEVELS = [
+  { n: 'Fácil',   hit: .20, level: 1,  wind: 0,  xp: 0.75 },
+  { n: 'Médio',   hit: .35, level: 4,  wind: .5, xp: 1 },
+  { n: 'Difícil', hit: .55, level: 8,  wind: 1,  xp: 1.25 },
+  { n: 'Expert',  hit: .80, level: 12, wind: 1,  xp: 1.5, combos: true },
+];

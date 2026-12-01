@@ -1,41 +1,52 @@
-import { ITEMS, ITEM_KEYS, LEVELS, SEA_Y0 } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, SEA_Y0, MAX_LEVEL } from '../config.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
+import { fx } from './fx.js';
 
-// HUD da partida e telas sobrepostas (menu, dificuldade, fila, vez, fim, instruções).
+// HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
-function itemIcon(k, x, y, dim) {
+// ícone de cada arma (pixel art de 4 px por ponto), centrado em x, y
+export function weaponIcon(id, x, y, dim) {
   const u = 4; ctx.globalAlpha = dim ? .35 : 1;
   const orb = (cx, cy, c) => { ctx.fillStyle = UI.ink; ctx.fillRect(cx - u, cy - u * 1.5, u * 2, u * 3); ctx.fillRect(cx - u * 1.5, cy - u, u * 3, u * 2); ctx.fillStyle = c; ctx.fillRect(cx - u, cy - u, u * 2, u * 2); ctx.fillStyle = '#fff6d8'; ctx.fillRect(cx - u, cy - u, u, u); };
   const R = (c, a, b, w, h) => { ctx.fillStyle = c; ctx.fillRect(x + a, y + b, w, h); };
-  if (k == 1) { orb(x - 10, y + 6, '#ffb050'); orb(x, y - 6, '#ffb050'); orb(x + 10, y + 6, '#ffb050'); }
-  if (k == 2) { orb(x - 7, y, '#ffb050'); orb(x + 7, y, '#ffb050'); }
-  if (k == 3) { // bomba
-    R(UI.ink, -10, -6, 20, 16); R(UI.ink, -8, -8, 16, 20); R(UI.dim, -8, -6, 16, 16); R(UI.dim, -6, -8, 12, 20);
-    R('#8a7ac8', -6, -6, 4, 4); R('#c8a27a', 2, -12, 2, 4); R(UI.yellow, 4, -14, 2, 2);
-  }
-  if (k == 4) { // granada
-    R(UI.ink, -8, -6, 16, 16); R(UI.ink, -6, -8, 12, 20); R('#4caf6a', -6, -6, 12, 14); R('#4caf6a', -4, -8, 8, 18);
-    R('#2e7a4e', -6, 2, 12, 2); R('#b6f08a', -4, -6, 4, 4); R(UI.ink, -2, -12, 6, 4); R('#c8d4f0', -2, -12, 4, 2); R(UI.gold, 4, -14, 4, 4);
-  }
-  if (k == 5) { // broca
-    for (let i = 0; i < 5; i++) { const h = 16 - i * 3; R(UI.ink, -10 + i * 4, -h / 2 - 2, 6, h + 4); }
-    for (let i = 0; i < 5; i++) { const h = 16 - i * 3; R(i % 2 ? '#7a7ea0' : '#c8d4f0', -8 + i * 4, -h / 2, 4, h); }
-    R(UI.ink, -16, -6, 8, 12); R('#ffb050', -14, -4, 6, 8);
-  }
-  if (k == 6) { // teleporte
-    R(UI.ink, -10, -4, 20, 8); R(UI.ink, -4, -10, 8, 20); R(UI.ink, -8, -8, 16, 16);
-    R(UI.teal, -8, -2, 16, 4); R(UI.teal, -2, -8, 4, 16); R(UI.teal, -6, -6, 12, 12); R('#16305a', -4, -4, 8, 8); R('#ffffff', -2, -2, 4, 4);
-  }
-  if (k == 7) { // fragmentação
-    R(UI.ink, -8, -6, 16, 14); R(UI.ink, -6, -8, 12, 18); R(UI.dim, -6, -6, 12, 12); R('#8a9ae0', -4, -6, 4, 4);
-    orb(x - 13, y - 6, '#ffb050'); orb(x + 13, y - 6, '#ffb050'); orb(x, y - 15, '#ffb050');
+  switch (id) {
+    case 'triple': orb(x - 10, y + 6, '#ffb050'); orb(x, y - 6, '#ffb050'); orb(x + 10, y + 6, '#ffb050'); break;
+    case 'double': orb(x - 7, y, '#ffb050'); orb(x + 7, y, '#ffb050'); break;
+    case 'bomb':
+      R(UI.ink, -10, -6, 20, 16); R(UI.ink, -8, -8, 16, 20); R(UI.dim, -8, -6, 16, 16); R(UI.dim, -6, -8, 12, 20);
+      R('#8a7ac8', -6, -6, 4, 4); R('#c8a27a', 2, -12, 2, 4); R(UI.yellow, 4, -14, 2, 2); break;
+    case 'grenade':
+      R(UI.ink, -8, -6, 16, 16); R(UI.ink, -6, -8, 12, 20); R('#4caf6a', -6, -6, 12, 14); R('#4caf6a', -4, -8, 8, 18);
+      R('#2e7a4e', -6, 2, 12, 2); R('#b6f08a', -4, -6, 4, 4); R(UI.ink, -2, -12, 6, 4); R('#c8d4f0', -2, -12, 4, 2); R(UI.gold, 4, -14, 4, 4); break;
+    case 'drill':
+      for (let i = 0; i < 5; i++) { const h = 16 - i * 3; R(UI.ink, -10 + i * 4, -h / 2 - 2, 6, h + 4); }
+      for (let i = 0; i < 5; i++) { const h = 16 - i * 3; R(i % 2 ? '#7a7ea0' : '#c8d4f0', -8 + i * 4, -h / 2, 4, h); }
+      R(UI.ink, -16, -6, 8, 12); R('#ffb050', -14, -4, 6, 8); break;
+    case 'tele':
+      R(UI.ink, -10, -4, 20, 8); R(UI.ink, -4, -10, 8, 20); R(UI.ink, -8, -8, 16, 16);
+      R(UI.teal, -8, -2, 16, 4); R(UI.teal, -2, -8, 4, 16); R(UI.teal, -6, -6, 12, 12); R('#16305a', -4, -4, 8, 8); R('#ffffff', -2, -2, 4, 4); break;
+    case 'frag':
+      R(UI.ink, -8, -6, 16, 14); R(UI.ink, -6, -8, 12, 18); R(UI.dim, -6, -6, 12, 12); R('#8a9ae0', -4, -6, 4, 4);
+      orb(x - 13, y - 6, '#ffb050'); orb(x + 13, y - 6, '#ffb050'); orb(x, y - 15, '#ffb050'); break;
+    case 'fire': // chama
+      R(UI.ink, -8, -4, 16, 16); R(UI.ink, -4, -14, 8, 12); R('#ff5a3a', -6, -2, 12, 12); R('#ff5a3a', -2, -12, 4, 12);
+      R('#ff9a46', -4, 0, 8, 8); R('#ff9a46', 2, -8, 2, 8); R('#ffe070', -2, 2, 4, 6); break;
+    case 'ice': // floco de neve
+      R(UI.ink, -2, -12, 4, 24); R(UI.ink, -12, -2, 24, 4);
+      R('#bff0ff', -2, -10, 4, 20); R('#bff0ff', -10, -2, 20, 4); R('#ffffff', -2, -2, 4, 4);
+      R('#7fc8f0', -6, -6, 2, 2); R('#7fc8f0', 4, -6, 2, 2); R('#7fc8f0', -6, 4, 2, 2); R('#7fc8f0', 4, 4, 2, 2); break;
+    case 'lightning': // raio
+      R(UI.ink, 0, -14, 8, 4); R(UI.ink, -4, -10, 8, 6); R(UI.ink, -8, -4, 16, 4); R(UI.ink, -2, 0, 8, 6); R(UI.ink, -6, 6, 6, 6);
+      R(UI.yellow, 2, -12, 4, 2); R(UI.yellow, -2, -8, 4, 4); R('#fff6a0', -6, -2, 12, 2); R(UI.yellow, 0, 0, 4, 4); R(UI.yellow, -4, 6, 4, 4); break;
   }
   ctx.globalAlpha = 1;
 }
+
+const STATUS_LABEL = [['burn', 'QUEIMANDO', '#ff9a46'], ['frozen', 'CONGELADO', '#9fe4ff'], ['shock', 'ELETRIFICADO', '#ffe46a']];
 
 function drawHud(p) {
   const ph = game.phase;
@@ -43,6 +54,14 @@ function drawHud(p) {
   txt(p.name, 30, 34, 16, TEAMS[p.team].main);
   if (p.cpu && (ph === 'aim' || ph === 'charging')) txt('pensando...', 326, 34, 16, UI.muted, 'right');
   else if (isOnline()) txt(game.cur === session.me ? 'você' : 'oponente', 326, 34, 16, UI.muted, 'right');
+
+  // debuffs do jogador da vez (com turnos restantes)
+  const st = STATUS_LABEL.filter(([k]) => p.status[k] > 0);
+  if (st.length) {
+    panel(12, 60, 330, 36);
+    let x = 28;
+    for (const [k, label, c] of st) { const s = label + ' ' + p.status[k]; txt(s, x, 78, 12, c); x += s.length * 9 + 14; }
+  }
 
   const sudden = game.seaTarget < SEA_Y0;
   panel(756, 10, 138, 48, sudden ? UI.teal : UI.gold);
@@ -59,13 +78,13 @@ function drawHud(p) {
   panel(906, 10, 82, 48, low && Math.floor(clock.t / 15) % 2 ? UI.red : UI.gold);
   txt(String(Math.ceil(Math.max(0, game.timer))), 947, 34, 24, low ? UI.red : UI.text, 'center');
 
-  // barra inferior: ângulo/fôlego · força · 7 armas (teclas 1–7)
+  // barra inferior: ângulo/fôlego · força · 3 armas equipadas (teclas 1–3)
   const by = 494;
   panel(12, by, 140, 56);
   txt('ÂNG ' + Math.round(p.angle) + '°', 26, by + 20, 16, UI.text);
   for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
 
-  panel(160, by, 312, 56);
+  panel(160, by, 312, 56, p.status.shock ? UI.yellow : UI.gold);
   txt('FORÇA', 174, by + 28, 16, UI.text);
   const shown = ph === 'charging' ? game.power : 0, segs = Math.round(shown / 5);
   const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
@@ -79,31 +98,33 @@ function drawHud(p) {
     ctx.fillStyle = UI.ink; ctx.fillRect(mx - 6, by + 6, 12, 8); ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 4, by + 8, 8, 2); ctx.fillRect(mx - 2, by + 10, 4, 2);
   }
 
-  ITEM_KEYS.forEach((k, i) => {
-    const x = 480 + i * 72, sel = game.item == k, has = p.items[k] > 0;
-    panel(x, by, 70, 56, sel ? UI.teal : UI.gold);
-    if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, 62, 48); }
-    txt(String(k), x + 13, by + 17, 14, UI.gold, 'center');
-    itemIcon(k, x + 36, by + 30, !has);
-    txt('×' + p.items[k], x + 64, by + 43, 14, has ? UI.text : UI.dim, 'right');
-  });
-  if (game.item) txt(ITEMS[game.item], 480 + (game.item - 1) * 72 + 35, by - 12, 14, UI.teal, 'center');
+  const locked = !!p.status.shock;   // eletrificado: sem armas especiais
+  for (let i = 0; i < MAX_EQUIP; i++) {
+    const id = p.loadout[i], x = 480 + i * 170, w = 166;
+    const sel = id && game.item === id, has = id && p.items[id] > 0 && !locked;
+    panel(x, by, w, 56, sel ? UI.teal : UI.gold);
+    if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, w - 8, 48); }
+    txt(String(i + 1), x + 14, by + 17, 14, UI.gold, 'center');
+    if (!id) { txt('vazio', x + w / 2, by + 30, 12, UI.dim, 'center'); continue; }
+    weaponIcon(id, x + 42, by + 30, !has);
+    txt(WEAPONS[id].name.replace('Tiro ', ''), x + 64, by + 22, 12, has ? UI.text : UI.dim);
+    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 64, by + 40, 14, has ? UI.text : UI.dim);
+  }
 }
 
 const HELP = [
   { s: 'INSTRUÇÕES', size: 24, c: UI.gold },
-  { s: 'setas esquerda/direita: andar (gasta a barra verde)' },
-  { s: 'setas cima/baixo: ajustar o ângulo' },
+  { s: 'setas esquerda/direita: andar · cima/baixo: ângulo' },
   { s: 'segure ESPAÇO para carregar a força e solte para atirar' },
   { s: 'após atirar: 2 s para se reposicionar com as setas' },
-  { s: 'armas (uma por rodada): 1 triplo · 2 duplo · 3 bomba' },
-  { s: '4 granada (quica, explode em 2,5 s) · 5 broca (cava)' },
-  { s: '6 teleporte (vai até onde cair) · 7 fragmentação' },
+  { s: '1 2 3: armas equipadas (antes da partida, até 3)' },
+  { s: 'o tiro normal está sempre disponível' },
+  { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1' },
+  { s: 'combinações: gelo+fogo, fogo+gelo, gelo+raio, fogo+raio' },
+  { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
   { s: 'explosões empurram · quedas altas machucam' },
-  { s: '25 s por rodada · o vento muda a cada rodada' },
-  { s: 'suprimentos: rodada 8 em diante, a cada 3 (encoste na caixa)' },
-  { s: 'morte súbita: da rodada 16, o mar sobe a cada rodada' },
-  { s: 'cair no mar ou fora do mapa elimina o jogador' },
+  { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
+  { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
 
@@ -111,14 +132,56 @@ const netLine = () => session.counts
   ? `online: ${session.counts.online}   ·   na fila: ${session.counts.queue}   ·   jogando: ${session.counts.playing}`
   : 'servidor offline';
 
+const levelLine = () => {
+  const pr = ui.profile; if (!pr) return '';
+  return pr.level >= MAX_LEVEL ? `NÍVEL ${pr.level} (máximo)` : `NÍVEL ${pr.level}   ·   XP ${pr.into}/${pr.need}`;
+};
+
+// tela de equipamento: grade com as 10 armas (bloqueadas mostram o nível que libera)
+function drawLoadout() {
+  const L = ui.loadout, lv = ui.profile?.level ?? 1;
+  panel(30, 24, 940, 512);
+  const who = L.next === '2p' ? `Jogador ${L.who + 1}` : 'Você';
+  txt('EQUIPAMENTO  ·  ' + who, 500, 56, 24, UI.gold, 'center');
+  txt(levelLine(), 500, 86, 14, UI.green, 'center');
+  WEAPON_IDS.forEach((id, i) => {
+    const W = WEAPONS[id], x = 54 + (i % 5) * 180, y = 106 + Math.floor(i / 5) * 150, w = 172, h = 142;
+    const open = W.level <= lv, picked = L.picks.includes(id), cur = L.cursor === i;
+    panel(x, y, w, h, cur ? UI.yellow : picked ? UI.teal : UI.gold);
+    if (picked) { ctx.fillStyle = 'rgba(142,230,255,.16)'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8); }
+    weaponIcon(id, x + w / 2, y + 46, !open);
+    txt(W.name, x + w / 2, y + 86, 12, open ? UI.text : UI.dim, 'center');
+    txt(open ? '×' + W.ammo + ' por partida' : 'nível ' + W.level, x + w / 2, y + 108, 12, open ? UI.muted : UI.dim, 'center');
+    if (picked) txt('EQUIPADA ' + (L.picks.indexOf(id) + 1), x + w / 2, y + 128, 12, UI.teal, 'center');
+  });
+  const W = WEAPONS[WEAPON_IDS[L.cursor]];
+  txt(W.level <= lv ? W.name + ': ' + W.desc : `${W.name}: libera no nível ${W.level}`, 500, 420, 14, UI.text, 'center');
+  txt(`equipadas ${L.picks.length}/${MAX_EQUIP}  ·  o tiro normal está sempre disponível`, 500, 448, 14, UI.muted, 'center');
+  txt('setas: escolher  ·  ESPAÇO: equipar  ·  ENTER: ' + (L.next === '2p' && L.who === 0 ? 'próximo jogador' : 'começar') + '  ·  Esc: voltar', 500, 504, 14, UI.teal, 'center');
+}
+
+// resultado de XP no fim da partida
+function xpLines() {
+  const r = ui.xpResult; if (!r) return [];
+  const parts = r.lines.map(([k, v]) => `${k} ${v}`).join(' · ');
+  const L = [{ s: `+${r.total} XP` + (r.mult !== 1 ? `  (×${String(r.mult).replace('.', ',')} pela dificuldade)` : ''), c: UI.green, size: 20 }, { s: parts, c: UI.muted }];
+  if (r.after > r.before) {
+    L.push({ s: `NÍVEL ${r.after}!`, c: UI.gold, size: 20 });
+    if (r.unlocked.length) L.push({ s: 'liberou: ' + r.unlocked.map(id => WEAPONS[id].name).join(', '), c: UI.teal });
+  } else L.push({ s: levelLine(), c: UI.green });
+  return L;
+}
+
 export function drawOverlay() {
   const ph = game.phase;
   if (ph === 'menu') {
-    const L = [{ s: 'DUELO DE ARTILHARIA', size: 32, c: UI.gold }, { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal }, { s: '[0] instruções', c: UI.muted }, { s: netLine(), c: UI.green }];
+    const L = [{ s: 'DUELO DE ARTILHARIA', size: 32, c: UI.gold }, { s: levelLine(), c: UI.green }, { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal }, { s: '[0] instruções', c: UI.muted }, { s: netLine(), c: UI.green }];
     if (ui.msg) L.push({ s: ui.msg, c: UI.pink });
     centerPanel(L, 760);
   } else if (ph === 'diff') {
     centerPanel([{ s: 'DIFICULDADE DA CPU', size: 24, c: UI.gold }, ...LEVELS.map((l, i) => ({ s: `[${i + 1}] ${l.n}`, c: UI.teal })), { s: 'Esc volta', c: UI.muted }]);
+  } else if (ph === 'loadout') {
+    drawLoadout();
   } else if (ph === 'lobby') {
     const dots = '.'.repeat(1 + Math.floor(clock.t / 30) % 3);
     centerPanel([{ s: 'NA FILA' + dots, size: 24, c: UI.gold }, { s: netLine(), c: UI.green }, { s: 'a partida começa quando houver 2 na fila', c: UI.muted }, { s: 'outra máquina: ' + location.host, c: UI.teal }, { s: 'Esc sai da fila', c: UI.muted }], 760);
@@ -127,14 +190,20 @@ export function drawOverlay() {
     drawHud(p);
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
     if (ph === 'banner') { panel(280, 200, 440, 68); txt(isOnline() && game.cur === session.me ? 'Sua vez!' : 'Vez de ' + p.name, 500, 234, 24, TEAMS[p.team].main, 'center'); }
+    if (fx.combo) { // nome grande da combinação
+      const t = fx.combo.t, size = t < 8 ? 28 + t * 3 : 52;
+      ctx.globalAlpha = t > 70 ? 1 - (t - 70) / 30 : 1;
+      txt(fx.combo.name + '!', 500, 150, size, fx.combo.key === 'thermal' ? '#9fe4ff' : fx.combo.key === 'shatter' ? '#ffe46a' : '#ff9a46', 'center');
+      ctx.globalAlpha = 1;
+    }
     if (ph === 'over') {
       const w = game.winner;
       const res = !w ? 'Empate!' : isOnline() ? (w === game.players[session.me] ? 'Você venceu!' : 'Você perdeu!') : w.name + ' venceu!';
-      const L = [{ s: res, size: 32, c: w ? TEAMS[w.team].main : UI.text }, { s: isOnline() ? 'R ou Enter: revanche' : 'R ou Enter para jogar de novo', c: UI.muted }, { s: 'Esc volta ao menu', c: UI.muted }];
+      const L = [{ s: res, size: 32, c: w ? TEAMS[w.team].main : UI.text }, ...xpLines(), { s: isOnline() ? 'R ou Enter: revanche  ·  Esc: menu' : 'R ou Enter: jogar de novo  ·  Esc: menu', c: UI.muted }];
       if (isOnline() && session.id) L.push({ s: 'sessão ' + session.id.slice(0, 8), c: UI.dim });
       if (isOnline() && ui.msg) L.push({ s: ui.msg, c: UI.pink });
-      centerPanel(L);
+      centerPanel(L, 860, 38);
     }
   }
-  if (ui.showHelp) centerPanel(HELP, 900, 34);
+  if (ui.showHelp) centerPanel(HELP, 900, 36);
 }

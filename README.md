@@ -30,7 +30,9 @@ public/
       players.js          física, movimento, dano e queda
       weapons.js          tiros, armas especiais, explosões e empurrão
       crates.js           suprimentos
+      elements.js         fogo/gelo/raio: debuffs, combinações, chamas e plataformas de gelo
       match.js            início da partida, turnos, morte súbita, passo de física
+      progress.js         níveis, XP e armas liberadas
       ai.js               mira da CPU
     view/                 desenho — só lê o model e reage a eventos
       renderer.js         monta cada quadro
@@ -46,7 +48,8 @@ public/
       game.js             fases da rodada, menus e controle do jogador local
       input.js            teclado
       cpu.js              executa a jogada planejada pela CPU
-      network.js          online: fila, sincronização de turnos
+      network.js          online: fila, troca de equipamento, sincronização de turnos
+      profile.js          XP e último equipamento, salvos no navegador (localStorage)
 ```
 
 ### Como as camadas conversam
@@ -59,8 +62,10 @@ public/
 
 | Quero... | Arquivo |
 |---|---|
-| ajustar tempo, dano, empurrão, mar, armas, níveis da CPU | `js/config.js` |
-| criar uma arma nova | `config.js` (números), `model/weapons.js` (comportamento), `view/entities.js` (visual do tiro), `view/hud.js` (ícone) |
+| ajustar tempo, dano, empurrão, mar, munição, nível de cada arma, XP, debuffs, combinações, CPU | `js/config.js` |
+| criar uma arma nova | `config.js` (`WEAPONS` e `SHOT`), `model/weapons.js` (comportamento), `view/entities.js` (visual do tiro), `view/hud.js` (ícone em `weaponIcon`) |
+| mudar elementos e combinações | `config.js` (`STATUS`, `COMBOS`, `MAP_FX`) e `model/elements.js` |
+| mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
 | mudar controles | `controller/game.js` |
@@ -68,4 +73,8 @@ public/
 
 ### Depuração
 
-No console do navegador existe `jogo` (ex.: `jogo.game` mostra o estado; `jogo.start('2p')` inicia uma partida).
+No console do navegador existe `jogo`:
+
+- `jogo.game` mostra o estado da partida
+- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos
+- `jogo.setXp(5000)` muda o XP do perfil (5000 = nível 12, tudo liberado)

@@ -3,7 +3,7 @@ import { SEA_Y0 } from '../config.js';
 // Estado da partida (só dados). As regras que mudam este estado ficam nos outros módulos do model.
 export const game = {
   mode: 'cpu',      // 'cpu' | '2p' | 'online'
-  // 'menu' | 'diff' | 'lobby'                  → telas fora da partida
+  // 'menu' | 'diff' | 'loadout' | 'lobby'               → telas fora da partida
   // 'banner' | 'aim' | 'charging' | 'flying' | 'settle' | 'over' → fases da partida
   phase: 'menu',
   seed: 1,
@@ -14,12 +14,15 @@ export const game = {
   wind: 0,
   timer: 0,         // segundos restantes da rodada
   power: 0, powerDir: 1,
-  item: null,       // arma escolhida para o próximo tiro
+  item: null,       // id da arma escolhida para o próximo tiro (null = tiro normal)
   bannerT: 0, settleT: 0, repoT: 0,
   projectiles: [], pending: [], crates: [],
+  flames: [],       // chamas deixadas pelo fogo na grama
+  icePlatforms: [], // plataformas de gelo no mar
   seaY: SEA_Y0, seaTarget: SEA_Y0,
   winner: null,
   cpuLevel: 1,
+  stats: [],        // por jogador: {dmg, seaKO, combos} — base do XP
 };
 
 // Sessão online (preenchida pelo controller de rede)
@@ -33,9 +36,18 @@ export const session = {
 export const ui = {
   showHelp: false,
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
+  loadout: null,    // tela de equipamento: {who, cursor, picks, next}
+  xpResult: null,   // resumo de XP do fim da partida
+  profile: null,    // {xp, level, into, need} do jogador desta máquina
 };
 
 export const current = () => game.players[game.cur];
 export const isOnline = () => game.mode === 'online';
 export const remoteTurn = () => isOnline() && game.cur !== session.me;
-export const inMatch = () => !['menu', 'diff', 'lobby'].includes(game.phase);
+export const inMatch = () => !['menu', 'diff', 'loadout', 'lobby'].includes(game.phase);
+
+// estatística da partida para o XP (dano causado, inimigos no mar, combinações)
+export function addStat(p, key, n = 1) {
+  const s = p && game.stats[game.players.indexOf(p)];
+  if (s) s[key] += n;
+}

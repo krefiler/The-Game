@@ -1,8 +1,11 @@
+import { STATUS } from '../config.js';
 import { game } from '../model/state.js';
 import { planShot } from '../model/ai.js';
 import { fire } from '../model/weapons.js';
+import { aimStep } from '../model/players.js';
 
 // Controla o jogador da CPU: espera um pouco, gira o cano até o ângulo planejado e carrega a força.
+// Os debuffs valem para ela também: congelada mira devagar, eletrificada carrega a força rápido demais.
 let plan = null;
 
 export function cpuBeginTurn(p) {
@@ -16,15 +19,16 @@ export function cpuStep(p) {
   if (!plan) return;
   if (plan.wait > 0) { plan.wait--; return; }
   if (game.phase === 'aim') {
-    const d = plan.a - p.angle;
-    if (Math.abs(d) > 0.6) { p.angle += Math.sign(d) * 0.6; return; }
+    const d = plan.a - p.angle, step = aimStep(p);
+    if (Math.abs(d) > step) { p.angle += Math.sign(d) * step; return; }
     p.angle = plan.a;
-    if (plan.item) game.item = plan.item;
+    if (plan.item && p.items[plan.item] > 0) game.item = plan.item;
     game.phase = 'charging'; game.power = 0; game.powerDir = 1;
     return;
   }
   if (game.phase === 'charging') {
-    game.power += 1.2;
-    if (game.power >= plan.pw) { game.power = plan.pw; plan = null; fire(p, game.power); }
+    game.power += 1.2 * (p.status.shock ? STATUS.shockCharge : 1);
+    // normal: solta na força exata; eletrificada: passa do ponto (erra um pouco)
+    if (game.power >= plan.pw) { game.power = p.status.shock ? Math.min(100, game.power) : plan.pw; plan = null; fire(p, game.power); }
   }
 }

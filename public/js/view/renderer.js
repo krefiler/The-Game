@@ -7,8 +7,8 @@ import { UI } from './palette.js';
 import { genBackground, animateBackground, drawSky, drawMotes } from './background.js';
 import { drawTerrain } from './terrainView.js';
 import { drawSea } from './sea.js';
-import { drawTrails, drawCrate, drawUnit, drawProjectile, drawProjectileGlow } from './entities.js';
-import { fx, updateFx, drawEffects, drawEffectGlow, drawTexts } from './fx.js';
+import { drawTrails, drawCrate, drawUnit, drawProjectile, drawProjectileGlow, drawFlames } from './entities.js';
+import { fx, updateFx, drawEffects, drawEffectGlow, drawTexts, statusParticles } from './fx.js';
 import { canvas, ctx, initScreen, txt } from './screen.js';
 import { drawOverlay } from './hud.js';
 
@@ -27,6 +27,7 @@ export function initView(c) {
 export function tickView() {
   clock.t++;
   animateBackground(game.wind);
+  if (inMatch()) game.players.forEach(p => statusParticles(p, clock.t));
   updateFx();
 }
 
@@ -36,6 +37,7 @@ function drawWorld() {
   drawTerrain();
   if (inMatch()) {
     drawTrails();
+    drawFlames();
     game.crates.forEach(drawCrate);
     game.players.forEach(drawUnit);
     game.projectiles.forEach(drawProjectile);

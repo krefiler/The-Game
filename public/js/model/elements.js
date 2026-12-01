@@ -10,6 +10,8 @@ import { hurt } from './players.js';
    e as durações diminuem no fim de cada turno dela. */
 
 const idx = p => game.players.indexOf(p);
+// armadura arcana: debuffs duram 1 turno a menos (mínimo 1)
+const dur = (p, n) => Math.max(1, n - p.debuffCut);
 
 // aplica o elemento el ('fire' | 'ice' | 'shock') em p; by = quem atirou
 export function applyElement(p, el, by) {
@@ -17,14 +19,14 @@ export function applyElement(p, el, by) {
   const s = p.status;
   if (el === 'fire') {
     if (s.frozen > 0) { s.frozen = 0; return combo(p, 'melt', by); }                      // derretimento
-    s.burn = STATUS.burnTurns; s.burnBy = idx(by);
+    s.burn = dur(p, STATUS.burnTurns); s.burnBy = idx(by);
   } else if (el === 'ice') {
-    if (s.burn > 0) { s.burn = 0; s.burnBy = -1; s.frozen = COMBOS.thermal.frozen; return combo(p, 'thermal', by); } // choque térmico
-    s.frozen = STATUS.frozenTurns;
+    if (s.burn > 0) { s.burn = 0; s.burnBy = -1; s.frozen = dur(p, COMBOS.thermal.frozen); return combo(p, 'thermal', by); } // choque térmico
+    s.frozen = dur(p, STATUS.frozenTurns);
   } else if (el === 'shock') {
-    if (s.frozen > 0) { s.frozen = 0; s.shock = STATUS.shockTurns; return combo(p, 'shatter', by); }                // estilhaçar
-    if (s.burn > 0) { s.burn = COMBOS.overload.burn; s.shock = COMBOS.overload.shock; return combo(p, 'overload', by); } // sobrecarga
-    s.shock = STATUS.shockTurns;
+    if (s.frozen > 0) { s.frozen = 0; s.shock = dur(p, STATUS.shockTurns); return combo(p, 'shatter', by); }                // estilhaçar
+    if (s.burn > 0) { s.burn = dur(p, COMBOS.overload.burn); s.shock = dur(p, COMBOS.overload.shock); return combo(p, 'overload', by); } // sobrecarga
+    s.shock = dur(p, STATUS.shockTurns);
   }
   emit('status:applied', { p, el });
 }

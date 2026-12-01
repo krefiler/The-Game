@@ -1,4 +1,4 @@
-import { TURN_TIME, BANNER_TIME, LEVELS, SEA_Y0, SUDDEN_FROM, SEA_RISE, SEA_MIN, SEA_SPEED, DROP_FROM, DROP_EVERY } from '../config.js';
+import { TURN_TIME, BANNER_TIME, LEVELS, DEFAULT_LOOK, P2_LOOK, SEA_Y0, SUDDEN_FROM, SEA_RISE, SEA_MIN, SEA_SPEED, DROP_FROM, DROP_EVERY } from '../config.js';
 import { rnd, clamp, makeRng } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game, current } from './state.js';
@@ -17,14 +17,19 @@ export function newWorld(seed = (Math.random() * 1e9) | 0) {
   genTerrain(game.rng);
 }
 
-// loadouts = [armas do jogador 1, armas do jogador 2]; names = nomes (contas) de cada um, se houver
-export function startMatch(mode, seed, loadouts = [[], []], names = []) {
+// setup (tudo opcional, um item por jogador):
+//   loadouts = armas, names = nomes (contas), looks = visual, balanced = modo equilibrado (armaduras sem bônus)
+export function startMatch(mode, seed, setup = {}) {
+  const { loadouts = [[], []], names = [], looks = [], balanced = false } = setup;
   game.mode = mode;
+  game.balanced = !!balanced;
   newWorld(seed);
   const r = game.rng;
+  const cpu = mode === 'cpu';
   game.players = [
-    makePlayer(names[0] || 'Jogador 1', 0, r(70, 170), 1, false, loadouts[0]),
-    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : names[1] || 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu', loadouts[1]),
+    makePlayer(names[0] || 'Jogador 1', 0, r(70, 170), 1, false, loadouts[0], looks[0] || DEFAULT_LOOK, balanced),
+    makePlayer(cpu ? 'CPU ' + LEVELS[game.cpuLevel].n : names[1] || 'Jogador 2', 1, r(830, 930), -1, cpu, loadouts[1],
+      cpu ? LEVELS[game.cpuLevel].look : looks[1] || P2_LOOK, balanced),
   ];
   game.players.forEach(dropToGround);
   Object.assign(game, {
@@ -44,7 +49,7 @@ export function beginTurn(i, w, drop) {
   game.cur = i; game.turnNo++;
   game.players.forEach(q => { q.lastHitBy = null; });
   const p = current();
-  p.stamina = 100; p.moving = false;
+  p.stamina = p.staminaMax; p.moving = false;
   Object.assign(game, { timer: TURN_TIME, item: null, repoT: 0 });
   game.wind = w ?? clamp(Math.round(game.wind + rnd(-4, 4)), -10, 10);
   if (drop) addDrop(drop);

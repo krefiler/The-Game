@@ -1,11 +1,11 @@
-import { MAX_EQUIP, WEAPONS } from '../config.js';
+import { MAX_EQUIP, WEAPONS, DEFAULT_LOOK } from '../config.js';
 import { ui } from '../model/state.js';
-import { levelFromXp, unlockedAt } from '../model/progress.js';
+import { levelFromXp, unlockedAt, validLook } from '../model/progress.js';
 import { api } from './api.js';
 
-// Perfil do usuário logado (nível e arsenal), guardado na conta no servidor.
+// Perfil do usuário logado (nível, arsenal e visual do personagem), guardado na conta no servidor.
 // As mudanças valem na hora aqui e são enviadas ao servidor; a resposta do servidor é a versão oficial.
-export const profile = { username: null, xp: 0, loadout: [] };
+export const profile = { username: null, xp: 0, loadout: [], look: { ...DEFAULT_LOOK } };
 
 export const myLevel = () => levelFromXp(profile.xp).level;
 export const myUnlocked = () => unlockedAt(myLevel());
@@ -17,6 +17,7 @@ export function setProfile(data) {
   profile.username = data?.username ?? null;
   profile.xp = Math.max(0, Number(data?.xp) || 0);
   profile.loadout = validLoadout(data?.loadout);
+  profile.look = validLook(data?.appearance, myLevel());
   refresh();
 }
 
@@ -26,11 +27,13 @@ export function validLoadout(list) {
   return [...new Set(Array.isArray(list) ? list : [])].filter(id => WEAPONS[id] && ok.includes(id)).slice(0, MAX_EQUIP);
 }
 
-export function saveLoadout(list) {
-  profile.loadout = validLoadout(list);
+// salva arsenal e visual na conta (o servidor confere o que está liberado e devolve a versão oficial)
+export function saveProfile(loadout, look) {
+  profile.loadout = validLoadout(loadout);
+  profile.look = validLook(look, myLevel());
   if (!profile.username) return;
-  api.saveLoadout(profile.loadout)
-    .then(r => { if (r.ok) profile.loadout = validLoadout(r.data.loadout); })
+  api.saveProfile(profile.loadout, profile.look)
+    .then(r => { if (r.ok) { profile.loadout = validLoadout(r.data.loadout); profile.look = validLook(r.data.appearance, myLevel()); } })
     .catch(() => { /* sem conexão: fica a versão local até o próximo login */ });
 }
 

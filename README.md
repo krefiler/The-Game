@@ -29,11 +29,11 @@ public/
       state.js            estado da partida, da sessão online e da interface
       terrain.js          mapa destrutível
       players.js          física, movimento, dano e queda
-      weapons.js          tiros, armas especiais, explosões e empurrão
+      weapons.js          tiros, armas especiais e explosões
       crates.js           suprimentos
       elements.js         fogo/gelo/raio: debuffs, combinações, chamas e plataformas de gelo
       match.js            início da partida, turnos, morte súbita, passo de física
-      progress.js         níveis, XP e armas liberadas
+      progress.js         níveis, XP, armas e visuais liberados
       ai.js               mira da CPU
     view/                 desenho — só lê o model e reage a eventos
       renderer.js         monta cada quadro
@@ -45,6 +45,7 @@ public/
       hud.js              HUD, menus e instruções
       screen.js           texto e painéis da interface
       layout.js           posições dos botões e slots clicáveis
+      character.js        personagem em camadas (pele, cabelo, armadura, capa, asas, aura)
       sprites.js, palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
@@ -67,10 +68,11 @@ public/
 
 | Quero... | Arquivo |
 |---|---|
-| ajustar tempo, dano, empurrão, mar, munição, nível de cada arma, XP, debuffs, combinações, CPU | `js/config.js` |
+| ajustar tempo, dano, mar, munição, nível de cada arma, XP, debuffs, combinações, CPU | `js/config.js` |
 | criar uma arma nova | `config.js` (`WEAPONS` e `SHOT`), `model/weapons.js` (comportamento), `view/entities.js` (visual do tiro), `view/hud.js` (ícone em `weaponIcon`) |
 | mudar elementos e combinações | `config.js` (`STATUS`, `COMBOS`, `MAP_FX`) e `model/elements.js` |
 | mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
+| mudar visual/armaduras do personagem | `config.js` (`LOOK`), `view/character.js` (desenho das camadas), `accounts.py` (`LOOK_LEVEL`) |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
 | mudar controles | `controller/game.js` (teclado e mouse), `view/layout.js` (onde ficam os clicáveis) |
@@ -82,5 +84,5 @@ public/
 No console do navegador existe `jogo`:
 
 - `jogo.game` mostra o estado da partida
-- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos
+- `jogo.start('2p', {loadouts: [['fire','ice'], ['grenade']]})` inicia uma partida com esses equipamentos
 - `jogo.setXp(5000)` muda o XP nesta aba (5000 = nível 12, tudo liberado), sem salvar na conta

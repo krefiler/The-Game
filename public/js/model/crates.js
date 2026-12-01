@@ -1,3 +1,4 @@
+import { BODY_Y } from '../config.js';
 import { rnd } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game } from './state.js';
@@ -30,7 +31,7 @@ export function updateCrates(canCollect) {
   game.crates = game.crates.filter(c => !c.dead);
   if (!canCollect) return;
   for (const c of game.crates) game.players.forEach((p, i) => {
-    if (!c.dead && p.alive && Math.abs(p.x - c.x) < 16 && Math.abs((p.y - 8) - (c.y - 6)) < 18) collect(c.id, i, true);
+    if (!c.dead && p.alive && Math.abs(p.x - c.x) < 16 && Math.abs((p.y - BODY_Y) - (c.y - 6)) < 26) collect(c.id, i, true);
   });
 }
 

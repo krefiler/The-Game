@@ -2,6 +2,7 @@ import { game } from '../model/state.js';
 import { BW, BH, bc, clock, hash, rgb } from './pixels.js';
 import { SUN } from './background.js';
 import { sb } from './terrainView.js';
+import { camBX } from './camera.js';
 
 // Mar tropical: turquesa claro na superfície até azul profundo, espuma na costa e brilhos que cintilam.
 // A altura acompanha game.seaY (sobe na morte súbita).
@@ -35,7 +36,7 @@ export function drawSea() {
   bc.fillStyle = 'rgb(255,226,150)';
   for (let row = seaB + 1; row < BH; row += 2) {
     const spread = 5 + (row - seaB) * 1.3, ph = Math.floor(t / 10);
-    for (let k = 0; k < 2; k++) { const x = SUN.x + (hash(row * 3 + k, ph) * 2 - 1) * spread; bc.fillRect(Math.round(x), row, 2 + ((hash(row, k + ph) * 4) | 0), 1); }
+    for (let k = 0; k < 2; k++) { const x = camBX() + SUN.x + (hash(row * 3 + k, ph) * 2 - 1) * spread; bc.fillRect(Math.round(x), row, 2 + ((hash(row, k + ph) * 4) | 0), 1); }
   }
   // espuma onde a terra encontra a água
   const ph = t >> 3;

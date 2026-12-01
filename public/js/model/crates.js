@@ -1,3 +1,4 @@
+import { W } from '../config.js';
 import { rnd } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game } from './state.js';
@@ -9,7 +10,7 @@ import { solidAt, surfaceY } from './terrain.js';
 // sorteia o próximo drop (só a máquina com autoridade sorteia; no online o resultado vai na mensagem de turno)
 export function makeDrop(id) {
   for (let i = 0; i < 60; i++) {
-    const x = Math.round(rnd(60, 940));
+    const x = Math.round(rnd(60, W - 60));
     if (surfaceY(x) < game.seaY - 6) return { id, x, slot: Math.random() * 3 | 0 };
   }
   return null;

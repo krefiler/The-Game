@@ -1,5 +1,6 @@
-import { FPS, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
+import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
 import { walk, airborne, moveStep, aimStep, canUseSpecials } from '../model/players.js';
@@ -17,13 +18,34 @@ let frame = 0;
 let xpAwarded = false;
 let lastLoadouts = [[], []];   // para a revanche local
 
-on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); });
+on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); resetLook(); });
 
-function startGame(mode, loadouts = lastLoadouts) {
+/* ---------- olhar o mapa (W A S D) ---------- */
+// move o centro da vista; volta ao automático quando a vez muda, ao atirar ou ao mexer o jogador
+const LOOK_SPEED = 14;
+let lookTurn = -1;
+function resetLook() { ui.look.on = false; }
+on('shot:launched', resetLook);
+
+function lookStep() {
+  if (game.turnNo !== lookTurn) { lookTurn = game.turnNo; resetLook(); }
+  const dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), dy = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  if (!dx && !dy) return;
+  if (!ui.look.on) {   // começa de onde a câmera automática mira: à frente do jogador da vez
+    const p = current();
+    Object.assign(ui.look, { on: true, x: p ? p.x + p.dir * 180 : W / 2, y: p ? p.y - 60 : H / 2 });
+  }
+  // o centro fica dentro do mapa, para a vista não "acumular" além da borda
+  ui.look.x = clamp(ui.look.x + dx * LOOK_SPEED, SCREEN_W / 2, Math.max(SCREEN_W / 2, W - SCREEN_W / 2));
+  ui.look.y = clamp(ui.look.y + dy * LOOK_SPEED, SCREEN_H / 2, Math.max(SCREEN_H / 2, H - SCREEN_H / 2));
+}
+
+// mapId força um mapa (só para testes pelo console); sem ele, cada partida sorteia o seu
+function startGame(mode, loadouts = lastLoadouts, mapId) {
   if (mode !== 'online' && isOnline()) leaveOnline();
   if (mode === 'cpu') loadouts = [loadouts[0], cpuLoadout(game.cpuLevel, CPU_WEAPONS)];
   lastLoadouts = loadouts;
-  startMatch(mode, undefined, loadouts);
+  startMatch(mode, undefined, loadouts, mapId);
 }
 export { startGame };
 
@@ -102,6 +124,7 @@ function humanStep(p) {
 export function update() {
   frame++;
   if (!inMatch()) return;
+  lookStep();
   stepWorld(canCollect());
   const p = current(), ph = game.phase;
 
@@ -166,6 +189,7 @@ export function onKeyDown(code) {
   }
 
   if (!humanTurn()) return;
+  if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   if (code === 'Space' && ph === 'aim') { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
   // teclas 1–3: armas equipadas (de novo = volta ao tiro normal); eletrificado não usa armas especiais
   const slot = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];

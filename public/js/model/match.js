@@ -1,8 +1,8 @@
-import { TURN_TIME, BANNER_TIME, LEVELS, SEA_Y0, SUDDEN_FROM, SEA_RISE, SEA_MIN, SEA_SPEED, DROP_FROM, DROP_EVERY } from '../config.js';
+import { H, TURN_TIME, BANNER_TIME, LEVELS, SEA_DEPTH, SUDDEN_FROM, SEA_RISE, SEA_RISE_MAX, SEA_SPEED, DROP_FROM, DROP_EVERY } from '../config.js';
 import { rnd, clamp, makeRng } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game, current } from './state.js';
-import { genTerrain } from './terrain.js';
+import { chooseMap, buildMap, spawnX } from './maps.js';
 import { makePlayer, dropToGround, physPlayer, snapshotPlayers } from './players.js';
 import { stepShots } from './weapons.js';
 import { makeDrop, addDrop, updateCrates, snapshotCrates } from './crates.js';
@@ -10,26 +10,29 @@ import { turnStartEffects, turnEndEffects, stepFlames, expireMapFx } from './ele
 
 // Partida: mundo, início, turnos e o passo de física de cada frame.
 
-export function newWorld(seed = (Math.random() * 1e9) | 0) {
+// sorteia o mapa (mapId força um, para testes) e monta o terreno; tudo sai da semente
+export function newWorld(seed = (Math.random() * 1e9) | 0, mapId) {
   game.seed = seed;
   game.rng = makeRng(seed);
-  emit('world:new', { seed });     // a view gera céu/fundo com a mesma semente
-  genTerrain(game.rng);
+  game.map = chooseMap(game.rng, mapId);
+  game.seaY0 = game.seaY = game.seaTarget = H - SEA_DEPTH;
+  emit('world:new', { seed });     // a view ajusta o tamanho do mundo e gera céu/fundo com a mesma semente
+  game.spawn = buildMap(game.rng, game.map, game.seaY0);
 }
 
 // loadouts = [armas do jogador 1, armas do jogador 2]
-export function startMatch(mode, seed, loadouts = [[], []]) {
+export function startMatch(mode, seed, loadouts = [[], []], mapId) {
   game.mode = mode;
-  newWorld(seed);
+  newWorld(seed, mapId);
   const r = game.rng;
   game.players = [
-    makePlayer('Jogador 1', 0, r(70, 170), 1, false, loadouts[0]),
-    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu', loadouts[1]),
+    makePlayer('Jogador 1', 0, spawnX(r, game.spawn[0], game.seaY0), 1, false, loadouts[0]),
+    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : 'Jogador 2', 1, spawnX(r, game.spawn[1], game.seaY0), -1, mode === 'cpu', loadouts[1]),
   ];
   game.players.forEach(dropToGround);
   Object.assign(game, {
     projectiles: [], pending: [], crates: [], flames: [], icePlatforms: [],
-    winner: null, turnNo: 0, seaY: SEA_Y0, seaTarget: SEA_Y0,
+    winner: null, turnNo: 0, seaY: game.seaY0, seaTarget: game.seaY0,
     stats: game.players.map(() => ({ dmg: 0, seaKO: 0, combos: 0 })),
   });
   game.wind = Math.round(r(-5, 5));
@@ -50,7 +53,7 @@ export function beginTurn(i, w, drop) {
   if (drop) addDrop(drop);
   // morte súbita: o mar sobe um pouco a cada rodada (anima durante o aviso de vez)
   const sd = game.turnNo - SUDDEN_FROM + 1;
-  if (sd > 0) { game.seaTarget = Math.max(SEA_MIN, SEA_Y0 - sd * SEA_RISE); emit('sea:rising', { first: sd === 1 }); }
+  if (sd > 0) { game.seaTarget = game.seaY0 - Math.min(SEA_RISE_MAX, sd * SEA_RISE); emit('sea:rising', { first: sd === 1 }); }
   turnStartEffects(p);   // queimadura tira vida no início do turno de quem está queimando
   game.phase = 'banner'; game.bannerT = BANNER_TIME;
 }

@@ -32,7 +32,8 @@ public/js/
   core/math.js            rnd, clamp, makeRng (mulberry32 com semente)
   model/                  regras e estado; NÃO desenha, NÃO lê teclado, NÃO usa rede
     state.js              game (partida), session (online), ui (interface), helpers
-    terrain.js            mapa de bits 1000x560 (solid) + máscara de gelo temporário
+    terrain.js            mapa de bits W x H (solid) + máscara de gelo temporário
+    maps.js               formatos dos mapas (MAPS no config), sorteio, montagem e ponto de nascimento
     players.js            física, andar, dano, queda, morte, snapshot do estado
     weapons.js            fire(), projéteis, armas especiais, explosão, empurrão
     elements.js           fogo/gelo/raio: debuffs, combinações, chamas, plataformas de gelo
@@ -42,7 +43,9 @@ public/js/
     ai.js                 mira da CPU (planShot)
   view/                   só lê o model e reage a eventos; não muda regras
     renderer.js           monta o quadro; tickView() anima a view
-    pixels.js             buffer 500x280 (ampliado 2x), hash, Bayer, fillCircle
+    pixels.js             buffer do mundo (W/2 x H/2), vista 500x280 ampliada 2x, hash, Bayer, fillCircle
+    camera.js             câmera: segue tiro/jogador, vista livre (ui.look), passeio no menu
+    minimap.js            mini mapa + régua de distância 1 a 10 + distância até o alvo
     background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js, palette.js
   controller/
     game.js               fases da rodada, menus, tela de equipamento, XP no fim, controle humano
@@ -58,7 +61,9 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 ### Coordenadas e unidades
 
-- O mundo lógico tem 1000x560. O desenho do mundo é feito num buffer de pixel art de 500x280 (`bc`), ampliado 2x. O HUD é desenhado direto no canvas 1000x560 (`ctx`).
+- O tamanho do mundo muda a cada mapa (`W`, `H` em `config.js` são `let`, mudados só por `setWorldSize` dentro de `newWorld`). A tela mostra 1000x560 (`SCREEN_W`, `SCREEN_H`).
+- O mundo inteiro é desenhado num buffer de pixel art de W/2 x H/2 (`bc`); a câmera (`view/camera.js`) recorta 500x280 dele e amplia 2x. O céu de fundo tem o tamanho da vista e é desenhado no canto da câmera. O HUD é desenhado direto no canvas 1000x560 (`ctx`).
+- Mapas: cada partida sorteia um de `MAPS` com `game.rng` (no online sai igual nas duas máquinas). O mar começa `SEA_DEPTH` px acima do fundo (`game.seaY0`). Régua: 1 unidade = `RULER.unit` = 100 px; 10 = uma tela.
 - No mundo, o `y` cresce para baixo. `p.y` é a altura dos **pés** do jogador, e o centro do corpo fica em `p.y - 9`.
 - Tudo anda em passos fixos de 1/60 s. Durações curtas são contadas em frames (por exemplo `REPO_TIME = 120` equivale a 2 s); durações de debuff, em turnos.
 
@@ -74,7 +79,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
 - **Explosões:** abrem cratera, causam dano que cai com a distância e empurram (`KNOCK`). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
 - **Suprimentos:** caem na rodada 8 e depois a cada 3. Cada caixa dá +1 munição de uma arma equipada, sorteando o slot quando a caixa é criada.
-- **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada. O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
+- **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada (no máximo `SEA_RISE_MAX`). O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
 - **Arsenal:** são 10 armas (`WEAPONS`: id, nome, munição, nível que libera). O jogador equipa até 3 antes da partida e usa as teclas 1 a 3. O tiro normal é sempre livre.
   - ids: `triple`, `double`, `grenade`, `fire`, `drill`, `ice`, `frag`, `lightning`, `tele`, `bomb`
 - **Elementos:** as armas `fire`, `ice` e `lightning` aplicam os debuffs `burn`, `frozen` e `shock`, guardados em `p.status`.
@@ -114,7 +119,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 - No console do navegador há `window.jogo`:
   - `jogo.game`: estado da partida
-  - `jogo.start('2p', [['fire','ice'], ['grenade']])`: inicia com equipamentos
+  - `jogo.start('2p', [['fire','ice'], ['grenade']])`: inicia com equipamentos; um 3º argumento força o mapa, ex.: `jogo.start('cpu', [[], []], 'peak')`
   - `jogo.step()`: avança 1 frame
   - `jogo.render()`: desenha
   - `jogo.setXp(5000)`: perfil no nível 12

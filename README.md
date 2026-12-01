@@ -27,6 +27,7 @@ public/
     model/                regras e estado — não desenha, não lê teclado, não usa rede
       state.js            estado da partida, da sessão online e da interface
       terrain.js          mapa destrutível
+      maps.js             mapas sorteados a cada partida (formatos e ponto de nascimento)
       players.js          física, movimento, dano e queda
       weapons.js          tiros, armas especiais, explosões e empurrão
       crates.js           suprimentos
@@ -43,6 +44,8 @@ public/
       fx.js               partículas, clarões e textos flutuantes
       hud.js              HUD, menus e instruções
       screen.js           texto e painéis da interface
+      camera.js           câmera que segue o tiro e o jogador (W A S D olha o mapa)
+      minimap.js          mini mapa com régua de distância de 1 a 10
       sprites.js, palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
@@ -66,6 +69,7 @@ public/
 | criar uma arma nova | `config.js` (`WEAPONS` e `SHOT`), `model/weapons.js` (comportamento), `view/entities.js` (visual do tiro), `view/hud.js` (ícone em `weaponIcon`) |
 | mudar elementos e combinações | `config.js` (`STATUS`, `COMBOS`, `MAP_FX`) e `model/elements.js` |
 | mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
+| criar ou ajustar mapas | `config.js` (`MAPS`: nome e tamanho) e `model/maps.js` (formato e onde cada time nasce) |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
 | mudar controles | `controller/game.js` |
@@ -76,5 +80,5 @@ public/
 No console do navegador existe `jogo`:
 
 - `jogo.game` mostra o estado da partida
-- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos
+- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos (3º argumento opcional força o mapa: `hills`, `archipelago`, `canyon`, `peak`, `skies`)
 - `jogo.setXp(5000)` muda o XP do perfil (5000 = nível 12, tudo liberado)

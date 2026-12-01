@@ -1,10 +1,11 @@
-import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, SEA_Y0, MAX_LEVEL } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL } from '../config.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
+import { drawMinimap } from './minimap.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -63,7 +64,7 @@ function drawHud(p) {
     for (const [k, label, c] of st) { const s = label + ' ' + p.status[k]; txt(s, x, 78, 12, c); x += s.length * 9 + 14; }
   }
 
-  const sudden = game.seaTarget < SEA_Y0;
+  const sudden = game.seaTarget < game.seaY0;
   panel(756, 10, 138, 48, sudden ? UI.teal : UI.gold);
   txt('RODADA ' + game.turnNo, 825, 34, 16, sudden ? UI.teal : UI.text, 'center');
 
@@ -124,6 +125,7 @@ const HELP = [
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
   { s: 'explosões empurram · quedas altas machucam' },
   { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
+  { s: 'W A S D: olhar o mapa · régua do mini mapa: distância 1 a 10' },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
@@ -188,8 +190,14 @@ export function drawOverlay() {
   } else {
     const p = current();
     drawHud(p);
+    if (ph !== 'over') drawMinimap();
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
-    if (ph === 'banner') { panel(280, 200, 440, 68); txt(isOnline() && game.cur === session.me ? 'Sua vez!' : 'Vez de ' + p.name, 500, 234, 24, TEAMS[p.team].main, 'center'); }
+    if (ph === 'banner') {
+      const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado
+      panel(280, 200, 440, first ? 96 : 68);
+      txt(isOnline() && game.cur === session.me ? 'Sua vez!' : 'Vez de ' + p.name, 500, 234, 24, TEAMS[p.team].main, 'center');
+      if (first) txt('mapa: ' + game.map.name, 500, 268, 14, UI.gold, 'center');
+    }
     if (fx.combo) { // nome grande da combinação
       const t = fx.combo.t, size = t < 8 ? 28 + t * 3 : 52;
       ctx.globalAlpha = t > 70 ? 1 - (t - 70) / 30 : 1;
@@ -205,5 +213,5 @@ export function drawOverlay() {
       centerPanel(L, 860, 38);
     }
   }
-  if (ui.showHelp) centerPanel(HELP, 900, 36);
+  if (ui.showHelp) centerPanel(HELP, 900, 34);
 }

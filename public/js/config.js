@@ -1,11 +1,15 @@
 // Regras e números ajustáveis do jogo.
-// Unidades do "mundo": 1000x560 px lógicos, 60 atualizações por segundo.
+// Unidades do "mundo": px lógicos, 60 atualizações por segundo. A tela mostra 1000x560 do mundo por vez.
 
-export const W = 1000, H = 560;
+export const SCREEN_W = 1000, SCREEN_H = 560;
 export const FPS = 60;
 
-// física dos tiros
-export const GRAVITY = 0.25, VMAX = 17, WIND_K = 0.0045, SUB = 6;
+// tamanho do mapa da partida atual (cada mapa tem o seu; só newWorld muda, via setWorldSize)
+export let W = 1000, H = 560;
+export function setWorldSize(w, h) { W = w; H = h; }
+
+// física dos tiros (VMAX = velocidade com força 100; no plano e sem vento alcança ~16 de distância)
+export const GRAVITY = 0.25, VMAX = 20, WIND_K = 0.0045, SUB = 6;
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada
@@ -15,8 +19,24 @@ export const REPO_TIME = 120;    // frames (2 s) para se reposicionar após atir
 // suprimentos: caem na rodada DROP_FROM e depois a cada DROP_EVERY rodadas (+1 munição de uma arma equipada)
 export const DROP_FROM = 8, DROP_EVERY = 3;
 
-// mar e morte súbita: a partir de SUDDEN_FROM o mar sobe SEA_RISE px por rodada
-export const SEA_Y0 = 462, SUDDEN_FROM = 16, SEA_RISE = 14, SEA_MIN = 140, SEA_SPEED = 0.3;
+// mar e morte súbita: o mar começa SEA_DEPTH px acima do fundo do mapa;
+// a partir de SUDDEN_FROM ele sobe SEA_RISE px por rodada, até no máximo SEA_RISE_MAX px
+export const SEA_DEPTH = 98, SUDDEN_FROM = 16, SEA_RISE = 14, SEA_RISE_MAX = 322, SEA_SPEED = 0.3;
+
+/* ================= mapas =================
+   Cada partida sorteia um mapa com a semente da partida (no online os dois veem o mesmo).
+   w x h = tamanho do mundo em px; o formato de cada um fica em model/maps.js. */
+export const MAPS = [
+  { id: 'hills',       name: 'Colinas Douradas', w: 1800, h: 760 },
+  { id: 'archipelago', name: 'Arquipélago',      w: 2200, h: 780 },
+  { id: 'canyon',      name: 'Desfiladeiro',     w: 1700, h: 860 },
+  { id: 'peak',        name: 'Pico Central',     w: 2000, h: 840 },
+  { id: 'skies',       name: 'Ilhas do Céu',     w: 2000, h: 860 },
+];
+
+// régua do mini mapa: 1 unidade de distância = RULER.unit px, marcas de 1 a RULER.marks
+// (10 unidades = uma tela de largura)
+export const RULER = { unit: 100, marks: 10 };
 
 // queda e empurrão
 export const FALL_SAFE = 7, FALL_DMG = 6;  // acima desta velocidade de impacto, FALL_DMG de dano por unidade

@@ -43,14 +43,20 @@ export const airborne = p => p.alive && (!grounded(p) || p.vy < 0 || Math.abs(p.
 
 /* Inclinação do chão sob o jogador, em graus inteiros: positivo = o chão sobe para a direita.
    Mede a superfície perto dos pés (até 24 px acima ou abaixo) a TILT_SPAN px de cada lado; numa borda
-   (de um lado não há chão perto), usa só o lado que tem. No ar ou sem chão, 0. Limitada a ±TILT_MAX.
+   (de um lado não há chão perto), usa só o lado que tem. Limitada a ±TILT_MAX.
+   Vale com chão a até TILT_GAP px abaixo dos pés, e não só no contato exato: descendo uma ladeira o
+   jogador fica no ar por um instante a cada passo, e exigir o contato fazia a inclinação pular entre
+   0 e ±35° quadro a quadro (o ângulo real e o mostrador tremiam). Caindo de verdade, 0.
    Só depende do terreno e da posição, então dá o mesmo resultado nas duas máquinas no online. */
 function surfaceNear(x, y0) {
   for (let y = Math.floor(y0) - 24; y <= y0 + 24; y++) if (solidAt(x, y) && !solidAt(x, y - 1)) return y;
   return null;
 }
+const TILT_GAP = 8;
 export function groundTilt(p) {
-  if (!p.alive || !grounded(p)) return 0;
+  if (!p.alive) return 0;
+  const below = surfaceNear(p.x, p.y + 1);
+  if (below == null || below - p.y > TILT_GAP) return 0;
   const yl = surfaceNear(p.x - TILT_SPAN, p.y + 1), yr = surfaceNear(p.x + TILT_SPAN, p.y + 1);
   let rise;   // quanto o chão sobe por px para a direita
   if (yl != null && yr != null) rise = (yl - yr) / (2 * TILT_SPAN);

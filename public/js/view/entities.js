@@ -1,7 +1,7 @@
 import { MUZZLE_Y } from '../config.js';
 import { on } from '../core/events.js';
 import { game, current, remoteTurn } from '../model/state.js';
-import { groundTilt, realAngle } from '../model/players.js';
+import { realAngle } from '../model/players.js';
 import { bc, clock, rgb, fillCircle } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { SPR_GRAVE, drawHero, armFor, auraColor, HERO_TOP, HERO_FRAMES } from './sprites.js';
@@ -19,7 +19,7 @@ on('player:killed', ({ p, sea }) => { if (!sea) diedAt.set(p, clock.t); });
 function heroPose(q, mine, moving, ph, t) {
   if (q.hurt) return { anim: 'Hurt', frame: Math.min(3, (12 - q.hurt) >> 2) };
   if (moving) return { anim: 'Walk', frame: Math.floor(q.walk / 5) };
-  const arm = armFor(q.angle);
+  const arm = armFor(realAngle(q));   // o arco aponta para onde o tiro sai de verdade
   if (mine && ph === 'aim') return { anim: 'Attack', arm, frame: 0 };
   if (mine && ph === 'charging') return { anim: 'Attack', arm, frame: game.power < 50 ? 1 : 2 };
   if (mine && ph === 'flying') return { anim: 'Attack', arm, frame: 3 };   // acabou de soltar a flecha
@@ -58,10 +58,8 @@ export function drawUnit(q) {
   }
   const mine = q === current();
   const moving = mine && !q.cpu && (ph === 'aim' || game.repoT > 0) && q.moving;
-  // inclinação do chão: o herói gira em torno dos pés e a mira aponta no ângulo real (mira + inclinação)
-  const tr = groundTilt(q) * Math.PI / 180, mh = MUZZLE_Y / 2;
-  const ox = Math.round(bx - Math.sin(tr) * mh), oy = Math.round(by - Math.cos(tr) * mh);
-  const a = realAngle(q) * Math.PI / 180;
+  // a mira aponta no ângulo real (mira + inclinação do chão), a partir do mesmo ponto de onde o tiro sai
+  const ox = bx, oy = by - MUZZLE_Y / 2, a = realAngle(q) * Math.PI / 180;
   // sombra no chão, na cor de sombra do cenário
   const sh = scene.shade || [20, 20, 50];
   bc.fillStyle = `rgba(${sh},.45)`; bc.fillRect(bx - 7, by, 15, 1); bc.fillRect(bx - 5, by + 1, 11, 1);
@@ -74,8 +72,8 @@ export function drawUnit(q) {
     fillCircle(bx, by - 13, 13 * pulse, `rgba(${ac},.12)`);
     bc.globalCompositeOperation = 'source-over';
   }
-  // o braço do arco usa o ângulo da mira em relação ao corpo; o corpo inteiro gira com o chão
-  drawHero(bc, q.look, bx, by, q.dir, heroPose(q, mine, moving, ph, t), 1, -tr);
+  // o herói fica em pé (nítido, sem tremer em chão irregular); a inclinação aparece no braço do arco
+  drawHero(bc, q.look, bx, by, q.dir, heroPose(q, mine, moving, ph, t));
   const tall = HERO_TOP, top = by - tall;   // topo da cabeça
   // congelado: bloco de gelo translúcido por cima do personagem
   if (q.status.frozen) {

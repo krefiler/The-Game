@@ -1,7 +1,9 @@
+import { MUZZLE_Y, HEAD_Y } from '../config.js';
 import { game, current, remoteTurn } from '../model/state.js';
 import { bc, clock, rgb, fillCircle } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
-import { SPR_UNIT, SPR_GRAVE, UNIT_H } from './sprites.js';
+import { SPR_GRAVE } from './sprites.js';
+import { characterSprite, auraColor, FEET_ROW, ANCHOR } from './character.js';
 
 // Desenho das coisas que se movem no mundo: rastros, caixas, jogadores e projéteis.
 
@@ -33,33 +35,48 @@ export function drawUnit(q) {
   const mine = q === current();
   const moving = mine && !q.cpu && (ph === 'aim' || game.repoT > 0) && q.moving;
   const bob = (mine && !moving && (ph === 'aim' || ph === 'banner') && Math.floor(t / 24) % 2) ? 1 : 0;
-  const hop = (moving && Math.floor(q.walk / 6) % 2) ? -1 : 0;
-  const oy = by - 6 + bob + hop, a = Math.round(q.angle) * Math.PI / 180;
+  const step = Math.floor(q.walk / 6) % 2, hop = moving && step ? -1 : 0;
+  const legs = moving ? (step ? 'walk1' : 'walk2') : 'stand';   // passada de corrida ao andar
+  const oy = by - MUZZLE_Y / 2 + bob + hop, a = Math.round(q.angle) * Math.PI / 180;
+  // sombra no chão
+  bc.fillStyle = 'rgba(20,20,50,.32)'; bc.fillRect(bx - 6, by, 13, 1); bc.fillRect(bx - 4, by + 1, 9, 1);
   // cano da arma
   const pts = []; for (let i = 3; i <= 11; i++) pts.push([Math.round(bx + Math.cos(a) * q.dir * i), Math.round(oy - Math.sin(a) * i)]);
   bc.fillStyle = UI.outline; for (const [x, y] of pts) bc.fillRect(x - 1, y - 1, 3, 3);
   pts.forEach(([x, y], i) => { bc.fillStyle = i > 6 ? '#fff4d0' : '#b8bcd8'; bc.fillRect(x, y, 1, 1); });
-  bc.drawImage(q.dir > 0 ? SPR_UNIT[q.team].r : SPR_UNIT[q.team].l, bx - 7, by - UNIT_H + 1 + bob + hop);
+  // aura (atrás do personagem)
+  const ac = auraColor(q.look.aura, t);
+  if (ac) {
+    const pulse = 1 + Math.sin(t * 0.1) * .15;
+    bc.globalCompositeOperation = 'lighter';
+    fillCircle(bx, by - 11 + bob + hop, 16 * pulse, `rgba(${ac},.10)`);
+    fillCircle(bx, by - 11 + bob + hop, 12 * pulse, `rgba(${ac},.12)`);
+    bc.globalCompositeOperation = 'source-over';
+  }
+  const spr = characterSprite(q.look, q.team, t >> 3, legs);
+  bc.drawImage(q.dir > 0 ? spr.r : spr.l, bx - (q.dir > 0 ? ANCHOR.r : ANCHOR.l), by - FEET_ROW + bob + hop);
+  const top = by - HEAD_Y / 2 + bob + hop;   // topo da cabeça
   if (q.hurt && q.hurt % 4 < 2) {
     bc.globalCompositeOperation = 'lighter'; bc.fillStyle = 'rgba(255,255,255,.6)';
-    bc.fillRect(bx - 6, by - UNIT_H + 2 + bob, 12, UNIT_H - 1); bc.globalCompositeOperation = 'source-over';
+    bc.fillRect(bx - 6, top + 1, 13, HEAD_Y / 2 - 1); bc.globalCompositeOperation = 'source-over';
   }
   // congelado: bloco de gelo translúcido por cima do personagem
   if (q.status.frozen) {
-    bc.fillStyle = 'rgba(150,220,255,.38)'; bc.fillRect(bx - 7, by - UNIT_H, 15, UNIT_H + 1);
-    bc.fillStyle = 'rgba(240,252,255,.8)'; bc.fillRect(bx - 7, by - UNIT_H, 15, 1); bc.fillRect(bx - 7, by - UNIT_H, 1, UNIT_H); bc.fillRect(bx - 4, by - UNIT_H + 3, 1, 3);
+    const h = HEAD_Y / 2 + 2;
+    bc.fillStyle = 'rgba(150,220,255,.38)'; bc.fillRect(bx - 9, top - 1, 19, h);
+    bc.fillStyle = 'rgba(240,252,255,.8)'; bc.fillRect(bx - 9, top - 1, 19, 1); bc.fillRect(bx - 9, top - 1, 1, h - 1); bc.fillRect(bx - 5, top + 3, 1, 4);
   }
-  // barra de vida
-  const hy = by - UNIT_H - 4 + hop;
+  // barra de vida na cor do time (pisca em vermelho com pouca vida); calculada sobre a vida máxima de cada um
+  const hy = top - 6, frac = q.hp / q.maxHp, team = TEAMS[q.team].main;
   bc.fillStyle = UI.outline; bc.fillRect(bx - 8, hy, 16, 4);
   bc.fillStyle = UI.empty; bc.fillRect(bx - 7, hy + 1, 14, 2);
-  bc.fillStyle = q.hp > 50 ? UI.green : q.hp > 25 ? UI.yellow : UI.red; bc.fillRect(bx - 7, hy + 1, Math.ceil(14 * q.hp / 100), 2);
+  bc.fillStyle = frac <= .25 && (t >> 3) % 2 ? UI.red : team; bc.fillRect(bx - 7, hy + 1, Math.ceil(14 * frac), 2);
   drawStatusIcons(q, bx + 10, hy);
   // seta da vez e linha de mira
   if (mine && (ph === 'aim' || ph === 'charging' || ph === 'banner')) {
     const ay = hy - 8 + Math.round(Math.sin(t * 0.12) * 1.5);
     bc.fillStyle = UI.outline; bc.fillRect(bx - 4, ay - 1, 9, 2); bc.fillRect(bx - 3, ay + 1, 7, 2); bc.fillRect(bx - 2, ay + 3, 5, 1); bc.fillRect(bx - 1, ay + 4, 3, 1);
-    bc.fillStyle = UI.yellow; bc.fillRect(bx - 3, ay, 7, 1); bc.fillRect(bx - 2, ay + 1, 5, 1); bc.fillRect(bx - 1, ay + 2, 3, 1); bc.fillRect(bx, ay + 3, 1, 1);
+    bc.fillStyle = team; bc.fillRect(bx - 3, ay, 7, 1); bc.fillRect(bx - 2, ay + 1, 5, 1); bc.fillRect(bx - 1, ay + 2, 3, 1); bc.fillRect(bx, ay + 3, 1, 1);
     if (!q.cpu && ph !== 'banner') {
       for (let i = 16; i <= 44; i += 4) {
         const x = Math.round(bx + Math.cos(a) * q.dir * i), y = Math.round(oy - Math.sin(a) * i);

@@ -1,14 +1,20 @@
-import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS } from '../config.js';
+import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS, DEFAULT_LOOK, lookOption } from '../config.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game, addStat } from './state.js';
 import { solidAt } from './terrain.js';
 
 // loadout = ids das armas equipadas (até 3); items = munição restante de cada uma
-export function makePlayer(name, team, x, dir, cpu, loadout = []) {
+// look = visual (pele, cabelo, armadura...); balanced = modo equilibrado (armadura sem bônus)
+export function makePlayer(name, team, x, dir, cpu, loadout = [], look = DEFAULT_LOOK, balanced = false) {
+  const armor = balanced ? lookOption('armor', 'none') : lookOption('armor', look.armor);
+  const maxHp = 100 + (armor.hp || 0), staminaMax = Math.round(100 * (armor.move || 1));
   return {
     name, team, cpu, x, y: 0, vx: 0, vy: 0, dir,
-    hp: 100, alive: true, angle: 45, stamina: 100,
+    look: { ...look },
+    // bônus da armadura (todos 0/1 no modo equilibrado)
+    maxHp, staminaMax, dmgMul: armor.dmg || 1, blastMul: armor.blast || 1, debuffCut: armor.debuff || 0,
+    hp: maxHp, alive: true, angle: 45, stamina: staminaMax,
     loadout: [...loadout],
     items: Object.fromEntries(loadout.map(id => [id, WEAPONS[id].ammo])),
     status: { burn: 0, frozen: 0, shock: 0, burnBy: -1 },  // turnos restantes de cada debuff
@@ -43,8 +49,9 @@ export function kill(p, sea = false) {
   emit('player:killed', { p, sea });
 }
 
-// by = jogador que causou o dano (conta para o XP dele)
-export function hurt(p, dmg, fall = false, by = null) {
+// by = jogador que causou o dano (conta para o XP dele); blast = dano de explosão (a armadura de ferro reduz)
+export function hurt(p, dmg, fall = false, by = null, blast = false) {
+  dmg = Math.round(dmg * p.dmgMul * (blast ? p.blastMul : 1));
   if (!p.alive || dmg <= 0) return;
   const real = Math.min(p.hp, dmg);
   p.hp = Math.max(0, p.hp - dmg); p.hurt = 12;
@@ -55,7 +62,7 @@ export function hurt(p, dmg, fall = false, by = null) {
 
 const drown = p => { emit('water:splash', { x: clamp(p.x, 0, W), big: true }); kill(p, true); };
 
-// Física do jogador: cai, voa quando empurrado por explosão, bate em paredes/teto
+// Física do jogador: cai quando o chão some (cratera, gelo derretendo), bate em paredes/teto
 // e leva dano de queda ao aterrissar forte.
 export function physPlayer(p) {
   if (!p.alive) return;

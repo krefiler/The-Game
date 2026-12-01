@@ -1,4 +1,4 @@
-import { H, WEAPONS } from '../config.js';
+import { H, WEAPONS, BODY_Y, HEAD_Y } from '../config.js';
 import { rnd } from '../core/math.js';
 import { on } from '../core/events.js';
 import { game } from '../model/state.js';
@@ -61,18 +61,18 @@ on('water:splash', ({ x, big }) => {
   for (let i = 0; i < n; i++) parts.push({ x: x + rnd(-6, 6), y: game.seaY, vx: rnd(-1.5, 1.5), vy: rnd(-5, -1.5) * (big ? 1.3 : 1), life: 0, max: rnd(20, 36), c: i % 2 ? [200, 220, 255] : [130, 140, 230], g: .22 });
 });
 
-on('player:hurt', ({ p, dmg, fall }) => text(p.x, p.y - 40, '-' + dmg, fall ? UI.pink : UI.yellow));
+on('player:hurt', ({ p, dmg, fall }) => text(p.x, p.y - HEAD_Y - 18, '-' + dmg, fall ? UI.pink : UI.yellow));
 on('player:killed', ({ p }) => text(p.x, Math.min(p.y, game.seaY - 40) - 30, 'K.O.', '#ff7a8a'));
-on('player:teleported', ({ from, to }) => { sparkle(from.x, from.y - 9); sparkle(to.x, to.y - 9); text(to.x, to.y - 44, 'Teleporte!', UI.teal); });
+on('player:teleported', ({ from, to }) => { sparkle(from.x, from.y - BODY_Y); sparkle(to.x, to.y - BODY_Y); text(to.x, to.y - HEAD_Y - 18, 'Teleporte!', UI.teal); });
 on('crate:dropped', ({ x }) => text(x, Math.max(60, surfaceY(x) - 120), 'Suprimentos!', UI.green));
-on('crate:collected', ({ p, weapon }) => text(p.x, p.y - 44, weapon ? '+1 ' + WEAPONS[weapon].name : 'caixa vazia', UI.green));
-on('status:applied', ({ p, el }) => { const st = STATUS_TEXT[el]; if (st) text(p.x, p.y - st[2], st[0], st[1]); });
-on('status:burnTick', ({ p }) => { for (let i = 0; i < 10; i++) parts.push({ x: p.x + rnd(-6, 6), y: p.y - rnd(0, 18), vx: rnd(-.4, .4), vy: rnd(-1.6, -.6), life: 0, max: rnd(18, 30), c: EL_COLORS.fire[i % 3], g: 0 }); });
+on('crate:collected', ({ p, weapon }) => text(p.x, p.y - HEAD_Y - 18, weapon ? '+1 ' + WEAPONS[weapon].name : 'caixa vazia', UI.green));
+on('status:applied', ({ p, el }) => { const st = STATUS_TEXT[el]; if (st) text(p.x, p.y - HEAD_Y - st[2] + 18, st[0], st[1]); });
+on('status:burnTick', ({ p }) => { for (let i = 0; i < 10; i++) parts.push({ x: p.x + rnd(-6, 6), y: p.y - rnd(0, HEAD_Y - 6), vx: rnd(-.4, .4), vy: rnd(-1.6, -.6), life: 0, max: rnd(18, 30), c: EL_COLORS.fire[i % 3], g: 0 }); });
 on('combo', ({ p, name, key }) => {
   fx.combo = { name, key, t: 0 };
   fx.shake = Math.max(fx.shake, 5);
   const cols = key === 'melt' || key === 'overload' ? EL_COLORS.fire : key === 'thermal' ? EL_COLORS.ice : EL_COLORS.shock;
-  for (let i = 0; i < 30; i++) { const a = rnd(0, 6.28), v = rnd(1.5, 4); parts.push({ x: p.x, y: p.y - 9, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(20, 36), c: cols[i % 3], g: .05 }); }
+  for (let i = 0; i < 30; i++) { const a = rnd(0, 6.28), v = rnd(1.5, 4); parts.push({ x: p.x, y: p.y - BODY_Y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 0, max: rnd(20, 36), c: cols[i % 3], g: .05 }); }
 });
 on('ice:platform', ({ x, y }) => { for (let i = 0; i < 24; i++) parts.push({ x: x + rnd(-40, 40), y: y - rnd(0, 6), vx: rnd(-.6, .6), vy: rnd(-2, -.4), life: 0, max: rnd(20, 34), c: EL_COLORS.ice[i % 3], g: .08 }); text(x, y - 30, 'Plataforma de gelo!', '#9fe4ff'); });
 on('ice:melted', ({ x0, y0, w }) => { for (let i = 0; i < 16; i++) parts.push({ x: x0 + rnd(0, w), y: y0, vx: rnd(-.5, .5), vy: rnd(-1.5, -.3), life: 0, max: rnd(16, 26), c: [200, 236, 255], g: .1 }); });
@@ -86,7 +86,7 @@ function bolt(x, y, ang, len) {
   }
 }
 on('sea:rising', ({ first }) => text(500, 150, first ? 'MORTE SÚBITA: o mar vai subir!' : 'O mar subiu!', UI.teal, true));
-on('turn:timeout', ({ p }) => text(p.x, p.y - 44, 'Tempo!', '#c8d4f0'));
+on('turn:timeout', ({ p }) => text(p.x, p.y - HEAD_Y - 18, 'Tempo!', '#c8d4f0'));
 
 export function updateFx() {
   fx.shake *= 0.86; if (fx.shake < 0.3) fx.shake = 0;
@@ -100,10 +100,14 @@ export function updateFx() {
 // faíscas e cristais em volta dos jogadores com debuff (chamado pela view a cada frame)
 export function statusParticles(p, t) {
   if (!p.alive) return;
+  // rastro de partículas ao andar (visual do nível 10) e faíscas da aura elemental
+  if (p.look.trail === 'sparkle' && p.moving && t % 3 === 0) parts.push({ x: p.x + rnd(-4, 4), y: p.y - rnd(0, 3), vx: rnd(-.3, .3), vy: rnd(-.8, -.2), life: 0, max: rnd(16, 26), c: [[255, 246, 200], [126, 232, 224], [255, 158, 192]][t % 3], g: 0 });
+  const auraEl = { fire: 'fire', ice: 'ice', shock: 'shock' }[p.look.aura];
+  if (auraEl && t % 9 === 0) parts.push({ x: p.x + rnd(-14, 14), y: p.y - rnd(2, HEAD_Y), vx: rnd(-.2, .2), vy: rnd(-.6, -.2), life: 0, max: rnd(14, 22), c: EL_COLORS[auraEl][t % 3], g: 0 });
   const s = p.status;
-  if (s.burn && t % 4 === 0) parts.push({ x: p.x + rnd(-6, 6), y: p.y - rnd(2, 20), vx: rnd(-.3, .3), vy: rnd(-1.2, -.5), life: 0, max: rnd(12, 20), c: EL_COLORS.fire[t % 3], g: 0 });
-  if (s.shock && t % 6 === 0) bolt(p.x + rnd(-8, 8), p.y - rnd(4, 22), rnd(0, 6.28), 10);
-  if (s.frozen && t % 10 === 0) parts.push({ x: p.x + rnd(-8, 8), y: p.y - rnd(0, 24), vx: 0, vy: .2, life: 0, max: 24, c: [230, 250, 255], g: 0 });
+  if (s.burn && t % 4 === 0) parts.push({ x: p.x + rnd(-6, 6), y: p.y - rnd(2, HEAD_Y - 6), vx: rnd(-.3, .3), vy: rnd(-1.2, -.5), life: 0, max: rnd(12, 20), c: EL_COLORS.fire[t % 3], g: 0 });
+  if (s.shock && t % 6 === 0) bolt(p.x + rnd(-10, 10), p.y - rnd(4, HEAD_Y - 4), rnd(0, 6.28), 10);
+  if (s.frozen && t % 10 === 0) parts.push({ x: p.x + rnd(-10, 10), y: p.y - rnd(0, HEAD_Y), vx: 0, vy: .2, life: 0, max: 24, c: [230, 250, 255], g: 0 });
 }
 
 // clarões e partículas (no buffer de pixels)

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Servidor do Duelo de Artilharia: serve o jogo por HTTP e cuida do online via WebSocket.
 
-- Fila: quem manda {"t":"join"} entra na fila; a cada 2 na fila nasce uma sessão com uuid.
+- Fila: quem manda {"t":"join", loadout, look} entra na fila; a cada 2 na fila nasce uma sessão com uuid.
+  O arsenal e o visual são validados pelo nível da conta e vão para os dois jogadores no "start".
 - Contador: todos os conectados recebem {"t":"count", online, queue, playing} quando algo muda.
 - Dentro da sessão, as mensagens do jogo são repassadas aos outros jogadores dela.
 - Contas (accounts.py): /api/register, /api/login, /api/logout, /api/me, /api/profile, /api/xp.
@@ -136,7 +137,7 @@ async def api(method, path, headers, body, ip):
         return 200, public(me), None
     try:
         if path == "/api/profile":
-            return 200, accounts.save_loadout(me["id"], data.get("loadout")), None
+            return 200, accounts.save_profile(me["id"], data.get("loadout"), data.get("appearance")), None
         if path == "/api/xp":
             return 200, accounts.add_xp(me["id"], data.get("gain")), None
     except accounts.AccountError as e:
@@ -172,6 +173,7 @@ class Client:
     def __init__(self, reader, writer, user=None):
         self.reader, self.writer = reader, writer
         self.user = user   # nome da conta logada (ou None)
+        self.loadout, self.look = [], None   # arsenal e visual validados ao entrar na fila
         self.match = None
         self.closed = False
         self.lock = asyncio.Lock()
@@ -241,10 +243,11 @@ async def try_match():
         group = [queue.pop(0) for _ in range(PLAYERS_PER_MATCH)]
         m = Match(group)
         matches[m.id] = m
-        names = [c.user for c in group]
+        # nomes, arsenais e visuais já validados pelo nível de cada conta (ninguém usa o que não liberou)
+        info = {"names": [c.user for c in group], "loadouts": [c.loadout for c in group], "looks": [c.look for c in group]}
         for i, c in enumerate(group):
             c.match = m
-            await c.send_json({"t": "start", "you": i, "id": m.id, "names": names})
+            await c.send_json({"t": "start", "you": i, "id": m.id, **info})
         print(f"sessão {m.id} iniciada ({len(matches)} em andamento)")
 
 
@@ -272,6 +275,7 @@ async def on_message(client, text):
         if not client.user:
             await client.send_json({"t": "error", "msg": "faça login para jogar online"})
         elif client.match is None and client not in queue:
+            client.loadout, client.look = accounts.clean_for_match(client.user, msg.get("loadout"), msg.get("look"))
             queue.append(client)
             await client.send_json({"t": "wait"})
             await try_match()

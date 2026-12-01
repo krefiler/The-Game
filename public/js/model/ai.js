@@ -1,4 +1,4 @@
-import { W, GRAVITY, WIND_K, SUB, LEVELS, CPU_WEAPONS } from '../config.js';
+import { W, GRAVITY, WIND_K, SUB, LEVELS, CPU_WEAPONS, BODY_Y, HIT_R } from '../config.js';
 import { game } from './state.js';
 import { solidAt } from './terrain.js';
 import { muzzle, launchVel } from './weapons.js';
@@ -16,8 +16,8 @@ function simulate(p, ang, pow, t, windMul = 1) {
   for (let f = 0; f < 900; f++) for (let s = 0; s < SUB; s++) {
     vx += wind * WIND_K / SUB; vy += GRAVITY / SUB; x += vx / SUB; y += vy / SUB;
     if (x < -300 || x > W + 300 || y > game.seaY) return 1e9;
-    const dx = x - t.x, dy = y - (t.y - 9);
-    if (dx * dx + dy * dy < 169) return 0;
+    const dx = x - t.x, dy = y - (t.y - BODY_Y);
+    if (dx * dx + dy * dy < HIT_R * HIT_R) return 0;
     if (solidAt(x, y)) { if (Math.hypot(x - p.x, y - p.y) < 45) return 1e9; return Math.hypot(dx, dy); }
   }
   return 1e9;

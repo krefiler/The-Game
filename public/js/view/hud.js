@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV } from '../config.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
@@ -6,7 +6,7 @@ import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
 import { drawMinimap, drawScreenRuler } from './minimap.js';
-import { aimTable, TABLE_ANGLES } from '../model/aimTable.js';
+import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -76,7 +76,8 @@ function drawHud(p) {
     for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 52, d, i / n > .6 ? '#ffffff' : UI.teal);
     // em relação a quem joga: a favor (+) ou contra (−) — é o número que entra na fórmula da força cheia
     const along = game.wind * (p.dir || 1);
-    txt(along > 0 ? 'a favor +' + n : 'contra −' + n, 500, 70, 10, along > 0 ? UI.green : UI.pink, 'center');
+    // e quanto isso vale em graus na fórmula da força 95 (× WIND_MULT)
+    txt((along > 0 ? 'a favor +' : 'contra −') + n + '  ·  ' + (along > 0 ? '+' : '−') + n * WIND_MULT + '°', 500, 70, 10, along > 0 ? UI.green : UI.pink, 'center');
   } else txt('—', 500, 52, 16, UI.teal, 'center');
 
   const low = game.timer < 6;
@@ -112,8 +113,8 @@ const BAR = { x: 184, w: 300 };   // 3 px por ponto de força
 function drawPowerBar(p, shown, by) {
   panel(160, by, 344, 56, p.status.shock ? UI.yellow : UI.gold);
   const x0 = BAR.x, k = BAR.w / 100, top = by + 20, h = 12;
-  // rótulo e valor: força cheia pisca MÁX! enquanto a barra está parada no 100 (hora de soltar)
-  if (shown >= 100) txt('MÁX!', x0 - 4, by + 12, 12, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
+  // rótulo e valor: na força da fórmula (95) a barra para um instante e o rótulo pisca (hora de soltar)
+  if (shown === FULL_POWER && game.powerHold > 0) txt(FULL_POWER + '!', x0 - 4, by + 12, 12, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
   else txt('FORÇA', x0 - 4, by + 12, 12, UI.text);
   if (shown > 0) txt(String(Math.round(shown)), x0 + BAR.w + 4, by + 12, 14, UI.yellow, 'right');
   else if (p.lastPower != null) txt('último ' + Math.round(p.lastPower), x0 + BAR.w + 4, by + 12, 10, UI.muted, 'right');
@@ -130,6 +131,10 @@ function drawPowerBar(p, shown, by) {
     ctx.fillStyle = UI.ink; ctx.fillRect(x - 1, top + h - (big ? 6 : 3), 2, big ? 6 : 3);
     if (big) txt(String(v), x, by + 44, 8, v === 100 ? UI.yellow : UI.muted, 'center');
   }
+  { // marca da força da fórmula (95): risco amarelo mais alto
+    const x = Math.round(x0 + FULL_POWER * k);
+    ctx.fillStyle = UI.ink; ctx.fillRect(x - 2, top - 3, 4, h + 6); ctx.fillStyle = UI.yellow; ctx.fillRect(x - 1, top - 2, 2, h + 4);
+  }
   if (p.lastPower != null) { // marca da força do último tiro (triângulo sobre a barra)
     const mx = Math.round(x0 + p.lastPower * k);
     ctx.fillStyle = UI.ink; ctx.fillRect(mx - 5, top - 8, 10, 4); ctx.fillRect(mx - 3, top - 4, 6, 2);
@@ -144,13 +149,15 @@ function drawAimTable() {
   const rows = aimTable();
   panel(30, 16, 940, 528);
   txt('TABELA DE FORÇA', 500, 44, 20, UI.gold, 'center');
-  txt('mire no ângulo da coluna · força = número grande + (número pequeno × vento a favor)', 500, 72, 10, UI.muted, 'center');
+  const F = heightFactors();
+  txt('mire no ângulo da coluna · força = número grande + (número pequeno × vento a favor)', 500, 66, 10, UI.muted, 'center');
+  txt('desnível: use a linha  distância − (fator × desnível)   ·   desnível + = alvo abaixo, − = acima', 500, 82, 10, UI.muted, 'center');
   for (let half = 0; half < 2; half++) {
-    const x0 = 60 + half * 460, y0 = 104;
+    const x0 = 60 + half * 460, y0 = 108;
     txt('DIST', x0 + 20, y0, 12, UI.gold, 'center');
-    TABLE_ANGLES.forEach((a, i) => txt(a + '°', x0 + 120 + i * 120, y0, 14, UI.gold, 'center'));
+    TABLE_ANGLES.forEach((a, i) => { txt(a + '°', x0 + 106 + i * 120, y0, 14, UI.gold, 'center'); txt('fator ' + String(F[i]).replace('.', ','), x0 + 150 + i * 120, y0 + 1, 8, UI.teal, 'center'); });
     for (let r = 0; r < 10; r++) {
-      const d = half * 10 + r + 1, y = y0 + 32 + r * 36;
+      const d = half * 10 + r + 1, y = y0 + 30 + r * 36;
       if (r % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 - 10, y - 16, 430, 32); }
       txt(String(d), x0 + 20, y, 16, UI.teal, 'center');
       rows[d - 1].forEach((c, i) => {
@@ -161,12 +168,14 @@ function drawAimTable() {
       });
     }
   }
-  txt('ex.: distância 10, ângulo 45°, vento a favor 3 → ' + exampleLine(rows) + '   ·   T ou Esc fecha', 500, 520, 10, UI.teal, 'center');
+  txt(exampleLine(rows, F) + '   ·   T ou Esc fecha', 500, 522, 10, UI.teal, 'center');
 }
-function exampleLine(rows) {
-  const c = rows[9][TABLE_ANGLES.indexOf(45)];
+// exemplo com números da própria tabela: distância 10, 45°, alvo 2 abaixo, vento a favor 3
+function exampleLine(rows, F) {
+  const i = TABLE_ANGLES.indexOf(45), f = F[i], line = Math.round(10 - f * 2), c = rows[line - 1]?.[i];
   if (!c || c.pow == null) return '';
-  return `${Math.round(c.pow)} ${c.wind < 0 ? '−' : '+'} ${Math.abs(c.wind).toFixed(1).replace('.', ',')} × 3 = força ${Math.round(c.pow + c.wind * 3)}`;
+  const n = v => Math.abs(v).toFixed(1).replace('.', ',');
+  return `ex.: dist 10, 45°, alvo 2 abaixo, a favor 3 → linha 10 − ${n(f)}×2 ≈ ${line} → ${Math.round(c.pow)} ${c.wind < 0 ? '−' : '+'} ${n(c.wind)}×3 = força ${Math.round(c.pow + c.wind * 3)}`;
 }
 
 const HELP = [
@@ -181,7 +190,7 @@ const HELP = [
   { s: 'explosões empurram · quedas altas machucam' },
   { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
   { s: 'arraste a tela, W A S D ou clique no mini mapa: mexer o mapa' },
-  { s: 'força cheia (100): ângulo = 90 − distância + vento a favor', c: UI.yellow },
+  { s: `força ${FULL_POWER}: ângulo = 90 − dist + ${WIND_MULT}×vento a favor + desnível×dist÷${HEIGHT_DIV}`, c: UI.yellow },
   { s: 'T: tabela de força por distância (ângulo fixo)', c: UI.yellow },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },

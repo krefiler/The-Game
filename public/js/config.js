@@ -9,14 +9,19 @@ export let W = 1000, H = 560;
 export function setWorldSize(w, h) { W = w; H = h; }
 
 /* física dos tiros (VMAX = velocidade com força 100; WIND_K = empurrão do vento por ponto)
-   Ajustados juntos para valer a fórmula da força cheia:
-     força 100  →  ângulo = 90 − distância + vento a favor   (distância na régua; 1 grau por ponto de vento)
+   Ajustados juntos para valer a fórmula da força cheia, na convenção dos jogos do gênero:
+     força 95  →  ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ HEIGHT_DIV
+   (distância e desnível na régua; desnível positivo = alvo mais baixo)
    "vento a favor" = vento no sentido para onde o jogador está virado (contra = negativo).
-   Em chão plano, distância 5 a 14: erro mediano ~24 px (o raio de dano do tiro normal é 40). Desnível entre
-   os jogadores e ilhas no caminho do arco pedem ajuste fino do jogador, como em todo jogo do gênero.
-   Mudou GRAVITY, VMAX, WIND_K ou RULER.unit? Refaça o ajuste, senão a fórmula deixa de valer. */
-export const GRAVITY = 0.25, VMAX = 26.95, WIND_K = 0.0042, SUB = 6;
-export const POWER_HOLD = 24;    // frames em que a força para no 100 antes de voltar (dá para soltar na força cheia)
+   Ex.: distância 13, vento a favor 3 → 90 − 13 + 6 = 83°, força 95 (cai a ~1 px do alvo em chão plano).
+   Distância 5 a 14, vento −6 a 6: erro mediano ~25 px (o raio de dano do tiro normal é 40).
+   Ilhas ou morros no caminho do arco ainda pedem ajuste fino do jogador, como em todo jogo do gênero.
+   Mudou GRAVITY, VMAX, WIND_K, FULL_POWER ou RULER.unit? Refaça o ajuste, senão a fórmula deixa de valer. */
+export const GRAVITY = 0.25, VMAX = 28.45, WIND_K = 0.0084, SUB = 6;
+export const FULL_POWER = 95;   // força da fórmula "full"
+export const WIND_MULT = 2;     // graus por ponto de vento na fórmula
+export const HEIGHT_DIV = 50;   // correção de desnível da fórmula (ajustada por simulação junto com a física acima)
+export const POWER_HOLD = 24;   // frames em que a barra para no FULL_POWER ao subir (dá para soltar no 95 certinho)
 export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inteiro: cada número da barra é alcançável)
 
 // turnos

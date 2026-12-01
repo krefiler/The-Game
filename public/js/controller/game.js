@@ -1,4 +1,4 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
@@ -133,10 +133,13 @@ function humanStep(p) {
     if (keys.ArrowDown) p.angle = Math.max(0, p.angle - aimStep(p));
   } else if (game.phase === 'charging') {
     p.moving = false;
-    // força cheia: para um instante no 100 (eletrificado não para, oscila rápido)
-    if (game.powerHold > 0) { if (--game.powerHold === 0) game.powerDir = -1; return; }
+    // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
+    // e volta. Eletrificado não para (oscila rápido).
+    if (game.powerHold > 0) { game.powerHold--; return; }
+    const before = game.power;
     game.power += POWER_SPEED * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
-    if (game.power >= 100) { game.power = 100; if (p.status.shock) game.powerDir = -1; else game.powerHold = POWER_HOLD; }
+    if (game.powerDir > 0 && before < FULL_POWER && game.power >= FULL_POWER && !p.status.shock) { game.power = FULL_POWER; game.powerHold = POWER_HOLD; }
+    if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
 }

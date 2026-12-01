@@ -50,17 +50,25 @@ function nearestEnemy(p) {
 }
 
 const fmt = v => v.toFixed(1).replace('.', ',');
+// desnível até o alvo, em unidades da régua: positivo = alvo mais baixo que o atirador
+export const heightTo = (p, foe) => (foe.y - p.y) / RULER.unit;
+const heightLabel = hd => Math.abs(hd) < 0.05 ? 'mesma altura' : `alvo ${fmt(Math.abs(hd))} ${hd > 0 ? 'abaixo' : 'acima'}`;
 
 export function drawMinimap() {
   if (dirty) rebuild();
-  const h = mh(), x0 = PX + 12, y0 = PY + 30, ph = h + 64;
+  const h = mh(), x0 = PX + 12, y0 = PY + 30, ph = h + 80;
   const k = MW / W, mx = x => x0 + x * k, my = y => y0 + y * (h / H);
   const p = current();
 
   panel(PX, PY, PW, ph);
   txt(game.map?.name || '', PX + 14, PY + 17, 10, UI.gold);
   const foe = p && p.alive ? nearestEnemy(p) : null;
-  if (foe) txt('ALVO ' + fmt(Math.abs(foe.x - p.x) / RULER.unit), PX + PW - 14, PY + 17, 10, UI.teal, 'right');
+  if (foe) {
+    txt('ALVO ' + fmt(Math.abs(foe.x - p.x) / RULER.unit), PX + PW - 14, PY + 17, 10, UI.teal, 'right');
+    // desnível (entra na fórmula da força 95: + desnível × distância ÷ HEIGHT_DIV; na tabela, muda a linha)
+    const hd = heightTo(p, foe);
+    txt('desnível ' + (hd > 0.05 ? '+' : hd < -0.05 ? '−' : '') + fmt(Math.abs(hd)) + '  ·  ' + heightLabel(hd), PX + PW / 2, PY + ph - 14, 8, UI.muted, 'center');
+  }
 
   // céu, terreno e mar
   ctx.fillStyle = '#1c2a6a'; ctx.fillRect(x0, y0, MW, h);
@@ -126,7 +134,9 @@ export function drawScreenRuler() {
       const c = TEAMS[foe.team].main;
       ctx.fillStyle = UI.ink; ctx.fillRect(fx - 8, y - 46, 16, 6); ctx.fillRect(fx - 6, y - 40, 12, 4); ctx.fillRect(fx - 4, y - 36, 8, 4);
       ctx.fillStyle = c; ctx.fillRect(fx - 6, y - 44, 12, 4); ctx.fillRect(fx - 4, y - 40, 8, 2); ctx.fillRect(fx - 2, y - 38, 4, 2);
-      txt(fmt(Math.abs(foe.x - p.x) / RULER.unit), fx, y - 58, 14, c, 'center');
+      txt(fmt(Math.abs(foe.x - p.x) / RULER.unit), fx, y - 72, 14, c, 'center');
+      const hd = heightTo(p, foe);
+      if (Math.abs(hd) >= 0.05) txt((hd > 0 ? 'abaixo ' : 'acima ') + fmt(Math.abs(hd)), fx, y - 56, 10, c, 'center');
     }
   }
 }

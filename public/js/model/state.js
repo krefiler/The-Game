@@ -1,7 +1,7 @@
 // Estado da partida (só dados). As regras que mudam este estado ficam nos outros módulos do model.
 export const game = {
   mode: 'cpu',      // 'cpu' | '2p' | 'online'
-  // 'login' | 'menu' | 'diff' | 'loadout' | 'lobby'     → telas fora da partida
+  // 'login' | 'menu' | 'character' | 'diff' | 'loadout' | 'lobby' → telas fora da partida
   // 'banner' | 'aim' | 'charging' | 'flying' | 'settle' | 'over' → fases da partida
   phase: 'menu',
   seed: 1,
@@ -23,6 +23,7 @@ export const game = {
   seaY0: 0, seaY: 0, seaTarget: 0,   // mar inicial do mapa, altura atual e alvo (morte súbita)
   winner: null,
   cpuLevel: 1,
+  balanced: false,  // modo equilibrado (2 jogadores): armaduras sem bônus
   stats: [],        // por jogador: {dmg, seaKO, combos} — base do XP
 };
 
@@ -32,6 +33,7 @@ export const session = {
   id: '',           // uuid da sessão
   counts: null,     // {online, queue, playing} vindos do servidor
   names: [],        // nomes das contas na partida online
+  loadouts: [[], []], looks: [],  // arsenais e visuais validados pelo servidor
 };
 
 // Estado da interface (lido pela view, alterado pelos controllers)
@@ -39,7 +41,8 @@ export const ui = {
   showHelp: false,
   showTable: false, // tabela de força por distância (tecla T)
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
-  loadout: null,    // tela de equipamento: {who, cursor, picks, next}
+  loadout: null,    // tela de equipamento: {who, tab, cursor, picks, row, look, browse, next...}
+  charEdit: null,   // tela própria de personagem: {row, look, browse}
   xpResult: null,   // resumo de XP do fim da partida
   user: null,       // nome da conta logada
   profile: null,    // {xp, level, into, need} do usuário logado
@@ -50,7 +53,7 @@ export const ui = {
 export const current = () => game.players[game.cur];
 export const isOnline = () => game.mode === 'online';
 export const remoteTurn = () => isOnline() && game.cur !== session.me;
-export const inMatch = () => !['login', 'menu', 'diff', 'loadout', 'lobby'].includes(game.phase);
+export const inMatch = () => !['login', 'menu', 'character', 'diff', 'loadout', 'lobby'].includes(game.phase);
 
 // estatística da partida para o XP (dano causado, inimigos no mar, combinações)
 export function addStat(p, key, n = 1) {

@@ -2,7 +2,7 @@
 // Teclas digitadas em campos de formulário (login) não chegam ao jogo.
 export const keys = {};
 
-const BLOCK_SCROLL = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'];
+const BLOCK_SCROLL = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space', 'Tab'];   // Tab troca de aba no jogo
 const inForm = e => e.target instanceof Element && !!e.target.closest('input, textarea, select, button, form');
 
 export function bindInput({ down, up }) {

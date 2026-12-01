@@ -38,11 +38,11 @@ public/js/
     maps.js               formatos dos mapas (MAPS no config), sorteio, montagem e ponto de nascimento
     aimTable.js           tabela de força (tecla T): força por distância 1–20 e ângulo (20/45/65°) + ajuste por vento + fator de desnível por ângulo, simulados com muzzle/launchVel
     players.js            física, andar, dano, queda, morte, snapshot do estado
-    weapons.js            fire(), projéteis, armas especiais, explosão, empurrão
+    weapons.js            fire(), projéteis, armas especiais, explosão
     elements.js           fogo/gelo/raio: debuffs, combinações, chamas, plataformas de gelo
     crates.js             suprimentos
     match.js              newWorld, startMatch, beginTurn, endTurn, stepWorld
-    progress.js           níveis, XP, armas liberadas, equipamento da CPU
+    progress.js           níveis, XP, armas e visuais liberados, validação do visual, equipamento da CPU
     ai.js                 mira da CPU (planShot)
   view/                   só lê o model e reage a eventos; não muda regras
     renderer.js           monta o quadro; tickView() anima a view
@@ -51,7 +51,8 @@ public/js/
     minimap.js            mini mapa + régua 1 a 10 + régua na tela (anda com o mapa) + distância até o alvo; minimapToWorld para cliques
     layout.js             posições dos elementos clicáveis (usadas pela view e pelo mouse)
     loginView.js          formulário de login (HTML em index.html, por cima do canvas)
-    background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js, palette.js
+    character.js          personagem em camadas (corpo 20x26 + pernas com passada, cabelo, armadura, capa, asas), contorno automático, aura
+    background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js (lápide), palette.js
   controller/
     game.js               fases da rodada, menus, tela de equipamento, XP no fim, controle humano
     input.js              teclado (keys)
@@ -77,7 +78,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 ## Fases (`game.phase`)
 
-- Fora da partida: `login` (formulário HTML) → `menu` → `diff` (dificuldade da CPU) → `loadout` (equipamento) → partida; no online, `loadout` → `lobby` (fila).
+- Fora da partida: `login` (formulário HTML) → `menu` (teclas: 1 CPU, 2 dois jogadores, 3 online, 4 personagem, 5 sair da conta, 0 instruções); `character` é a tela própria de personagem → `diff` (dificuldade da CPU) → `loadout` (equipamento) → partida; no online, `loadout` → `lobby` (fila).
 - Na partida: `banner` (aviso de vez, 60 frames) → `aim` (andar/mirar) → `charging` (segurando Espaço) → `flying` (tiro no ar e 2 s de reposicionamento) → `settle` (espera todos pararem) → `endTurn()` → próximo `banner`, ou `over`.
 - "Rodada" é o turno de **um** jogador; `game.turnNo` começa em 1.
 
@@ -88,10 +89,12 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - Mouse: o cano segue o cursor (congelado gira na metade da velocidade), segurar e soltar o clique atira, clicar no slot escolhe a arma, e o arsenal é clicável.
 - **Tempo:** 25 s por rodada. Depois de atirar, o jogador tem 2 s para andar sem gastar fôlego. Andar normalmente gasta a barra de fôlego.
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
-- **Explosões:** abrem cratera, causam dano que cai com a distância e empurram (`KNOCK`). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
+- **Explosões:** abrem cratera, causam dano que cai com a distância; **não empurram** (o empurrão foi removido a pedido). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
 - **Suprimentos:** caem na rodada 8 e depois a cada 3. Cada caixa dá +1 munição de uma arma equipada, sorteando o slot quando a caixa é criada.
 - **Fórmula "full" (convenção do gênero):** com força `FULL_POWER` (95), `ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ 50` acerta (erro ~25 px em chão plano, distância 5–14; desnível positivo = alvo abaixo). `GRAVITY`, `VMAX` (28,45), `WIND_K` (0,0084), `WIND_MULT`, `HEIGHT_DIV` e `RULER.unit` (100) foram calibrados juntos por simulação; mudou um, recalibre. Ao subir, a barra para `POWER_HOLD` frames no 95 (eletrificado não para).
 - **Força:** barra numerada 0–100, sobe `POWER_SPEED` (1) por frame, marca a força do último tiro. Tecla T abre a tabela de força (`ui.showTable`; pausa o jogo local como as instruções).
+- **Marcas do último tiro:** `fire()` guarda `p.lastPower` e `p.lastAngle`; o HUD mostra o mostrador redondo de ângulo (faixa 0–90°, ponteiro, número na caixinha, marca e bolinha com o último ângulo; fôlego em pé ao lado) e a marca da última força na barra.
+- **Ângulo pelas setas:** cada toque muda exatamente 1° (sempre inteiro); segurando, repete 1° a cada `AIM_REPEAT_EVERY` frames depois de `AIM_REPEAT_DELAY` (congelado: o dobro). A mira por mouse e a CPU continuam girando com `aimStep`.
 - **Vista:** botão direito arrastado, W A S D ou clicar/arrastar no mini mapa ligam `ui.look` (vista livre); atirar, andar ou trocar de vez volta à câmera automática. O botão esquerdo é da mira por mouse; o `main.js` passa ao controller o ponto na tela e o ponto no mundo (`screenToWorld`), porque a câmera anda.
 - **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada (no máximo `SEA_RISE_MAX`). O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
 - **Arsenal:** são 10 armas (`WEAPONS`: id, nome, munição, nível que libera). O jogador equipa até 3 antes da partida e usa as teclas 1 a 3. O tiro normal é sempre livre.
@@ -103,9 +106,24 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Progressão:** níveis de 1 a 12. Do nível 1 para o 2 são 150 XP, e cada nível seguinte pede +50. O XP vem de jogar, dano (até 50), vitória, inimigo no mar e combinações (`XP`).
   - Só conta nos modos contra CPU (jogador 1) e online (você); no 2 jogadores local não conta.
   - Fica salvo na **conta** do usuário, no servidor (ver "Contas e login").
+- **Personagem:** visual em `LOOK` (config.js), com as categorias pele, cabelo, cor do cabelo, armadura, capa, asas, aura e rastro. Cada opção tem o nível que a libera; os níveis 3, 6, 9 e 11 só liberam visual.
+  - O personagem é editado na tela própria **Personagem** (menu → 4, salva na conta) ou na aba Personagem da preparação da partida (Tab ou clique).
+  - Editor (`lookKey`/`cycleLook` em `controller/game.js`): `look` é o que está vestido (só peças liberadas; é o que se salva), e `browse` é a opção mostrada em cada categoria.
+  - Peças bloqueadas aparecem na prévia do boneco (selo "SÓ PRÉVIA", cadeado e nível na linha), mas não são salvas. O servidor também confere.
+  - A cor do time aparece na barra de vida, na seta acima da cabeça e na capa.
+  - O jogador 2 do modo local escolhe arsenal e visual com as liberações da conta, mas nada dele é salvo.
+- **Armaduras** (só elas dão bônus, uma por vez):
+  - Couro: +5 de vida
+  - Ferro: −8% de dano de explosão
+  - Ouro: +15% de fôlego
+  - Arcana: debuffs duram 1 turno a menos, no mínimo 1
+  - Lendária: +8 de vida e −5% em qualquer dano
+  - Os bônus ficam no jogador (`maxHp`, `staminaMax`, `dmgMul`, `blastMul`, `debuffCut`), definidos em `makePlayer`. A barra de vida usa `maxHp`.
+- **Modo equilibrado** (só no 2 jogadores): botão na tela de equipamento (ou tecla E). Desliga os bônus de armadura dos dois e mantém o visual. Fica guardado em `game.balanced`.
 - **CPU:** `LEVELS` = Fácil, Médio, Difícil e Expert.
   - `hit` é a chance de mirar um tiro certeiro (20/35/55/80%, definida pelo usuário; não aparece na tela). `level` são as armas que ela leva, `wind` é quanto do vento ela considera ao errar, e `xp` é o multiplicador de XP.
   - A Expert busca combinações. A CPU só usa armas cuja trajetória sabe simular (`CPU_WEAPONS`).
+  - Cada dificuldade tem um visual (`look`) com a armadura do seu nível, e o bônus vale: a Expert usa a Lendária.
 
 ## Contas e login
 
@@ -114,9 +132,9 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - `POST /api/register` e `POST /api/login` com `{username, password}`
   - `POST /api/logout`
   - `GET /api/me`
-  - `POST /api/profile` com `{loadout}`
+  - `POST /api/profile` com `{loadout, appearance}` (os dois são opcionais)
   - `POST /api/xp` com `{gain}`
-  - As respostas de perfil vêm como `{username, xp, loadout}`.
+  - As respostas de perfil vêm como `{username, xp, loadout, appearance}`.
 - **Segurança:**
   - Senhas com PBKDF2-SHA256 (200 mil iterações), salt por usuário e comparação em tempo constante. O hash roda numa thread para não travar o jogo dos outros.
   - O token de sessão é aleatório e vai num cookie `HttpOnly; SameSite=Strict` de 30 dias. No banco fica só o hash dele.
@@ -126,8 +144,9 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - usuário com 3 a 16 caracteres (`A-Z a-z 0-9 _`), sem diferenciar maiúsculas
   - senha com 6 a 128 caracteres
   - o arsenal só aceita armas liberadas no nível da conta, sem repetição, até 3
+  - no visual, cada opção bloqueada volta ao padrão
 - **Limitação conhecida:** o XP é calculado no navegador e só tem um teto por partida (`MAX_XP_PER_MATCH = 400`). Um jogador mal-intencionado ainda consegue inflar o próprio XP, porque o servidor não simula as partidas.
-- **Regras repetidas no Python:** `accounts.py` repete os níveis das armas e a fórmula de XP para validar. Se mudar `WEAPONS`, `XP` ou `MAX_LEVEL` no `config.js`, mude lá também.
+- **Regras repetidas no Python:** `accounts.py` repete os níveis das armas (`WEAPON_LEVEL`), os do visual (`LOOK_LEVEL`, `DEFAULT_LOOK`) e a fórmula de XP, para validar. Se mudar `WEAPONS`, `LOOK`, `XP` ou `MAX_LEVEL` no `config.js`, mude lá também.
 - **Fila online:** exige login, e o servidor responde `{t:'error'}` para quem não está logado. Depois de entrar ou sair da conta, o cliente reconecta o WebSocket (`reconnect()`) para o servidor saber quem é.
 
 ## Online: cuidados obrigatórios
@@ -139,9 +158,10 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - Os estilhaços da fragmentação usam ângulos fixos por isso.
   - Efeitos visuais podem usar `Math.random()` à vontade, porque ficam na view.
 - **Mensagens do servidor:**
-  - o cliente envia `join`, `leave` e `quit`
-  - o servidor envia `count`, `wait`, `start {you, id, names}`, `left` e `error {msg}`
-  - repassadas entre os jogadores: `hello {loadout}` (o convidado manda o equipamento), `init {seed, loadouts, names}` (o anfitrião, jogador 0, cria a partida), `rematch`, `s`, `fire`, `timeout`, `pick`, `turn` e `over`
+  - o cliente envia `join {loadout, look}`, `leave` e `quit`
+  - o servidor envia `count`, `wait`, `start {you, id, names, loadouts, looks}`, `left` e `error {msg}`
+  - o servidor valida arsenal e visual pelo nível de cada conta antes de mandar o `start`, então ninguém usa o que não liberou
+  - repassadas entre os jogadores: `init {seed}` (o anfitrião, jogador 0, sorteia o mapa), `rematch`, `s`, `fire`, `timeout`, `pick`, `turn` e `over`
 - **Coisas decididas só pela autoridade:** coleta de caixa e contato com chamas (`canCollect`). Ao mudar uma regra, confira se ela roda nas duas máquinas ou só na da autoridade, e se o resultado entra no estado sincronizado no fim do turno.
 - **Ao mudar o protocolo,** mexa em `controller/network.js` e, se for mensagem de controle, também em `server.py`.
 
@@ -149,14 +169,17 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 - Pixel art inspirado em **Sea of Stars**: pôr do sol dourado, mar turquesa, céu índigo estrelado, painéis azul-noite com moldura dourada e cantos com gema turquesa.
 - Tudo é desenhado no código: sem imagens e sem sprites ou personagens do jogo original.
-- Os personagens são heróis chibi de 14x14, do time Sol (dourado) e do time Lua (lavanda). Cada time atira na sua cor.
+- **Personagens:** montados em camadas (`view/character.js`), num corpo de 20x26 com contorno automático e passada de corrida em 2 quadros.
+  - Estilo baseado em referências de heróis de RPG em pixel art que o usuário enviou: cabelo volumoso com brilho, jaqueta aberta sobre a camisa, cachecol na cor do time, calça clara e botas com brilho. São desenhos originais; não copie personagens de outros jogos.
+  - Times: Sol (dourado) e Lua (lavanda). Cada time atira na sua cor.
+  - Medidas do corpo a partir dos pés, em `config.js`: `BODY_Y` (centro e alvo dos tiros), `HIT_R`, `MUZZLE_Y` (cano) e `HEAD_Y`. A física, a IA, as caixas e a view usam essas constantes; mude por elas, não por números soltos.
 - Cores ficam em `view/palette.js` (`UI`, `TEAMS`, `TC`), e os textos do HUD usam `txt()` e `panel()` de `view/screen.js`.
 
 ## Como testar
 
 - No console do navegador há `window.jogo`:
   - `jogo.game`: estado da partida
-  - `jogo.start('2p', [['fire','ice'], ['grenade']])`: inicia com equipamentos; um 3º argumento força o mapa, ex.: `jogo.start('cpu', [[], []], 'peak')`
+  - `jogo.start('2p', {loadouts: [['fire','ice'], ['grenade']], looks: [...], balanced: false})`: inicia com equipamentos e visuais; um 3º argumento força o mapa, ex.: `jogo.start('cpu', {}, 'peak')`
   - `jogo.step()`: avança 1 frame
   - `jogo.render()`: desenha
   - `jogo.setXp(5000)`: nível 12 só nesta aba, sem salvar na conta
@@ -174,6 +197,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   4. o ícone em `weaponIcon` (`view/hud.js`)
   5. se a CPU puder usá-la, `CPU_WEAPONS`
 - Mudou uma regra? Atualize as instruções do jogo (`HELP` em `view/hud.js`) e, se for estrutural, o `README.md`.
+- **Contas reais:** o servidor roda na rede enquanto se trabalha, então há jogadores de verdade em `data/contas.db`. **Nunca apague o banco**: remova só as contas de teste pelo nome (`DELETE FROM users WHERE username_key='teste_...'`, e as sessões delas).
 - **Git:** não commite direto na `main`. Crie uma branch, faça commit e push, e faça o merge na `main` só quando o usuário pedir.
   - `.DS_Store` está no `.gitignore`.
   - Os commits terminam com a linha `Co-Authored-By` indicada pelo ambiente.

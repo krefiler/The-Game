@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV, LOOK, LOOK_CATS, LOOK_LABELS, lookOption } from '../config.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
@@ -8,6 +8,8 @@ import { fx } from './fx.js';
 import { LOADOUT, HUD_SLOT } from './layout.js';
 import { drawMinimap, drawScreenRuler } from './minimap.js';
 import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
+import { characterSprite, auraColor, SPR_W, SPR_H, FEET_ROW, ANCHOR } from './character.js';
+import { looksAt } from '../model/progress.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -87,9 +89,7 @@ function drawHud(p) {
 
   // barra inferior: ângulo/fôlego · força · 3 armas equipadas (teclas 1–3)
   const by = 494;
-  panel(12, by, 140, 56);
-  txt('ÂNG ' + Math.round(p.angle) + '°', 26, by + 20, 16, UI.text);
-  for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
+  drawAngleDial(p, by);
 
   drawPowerBar(p, ph === 'charging' ? game.power : 0, by);
 
@@ -106,6 +106,66 @@ function drawHud(p) {
     txt(nm, x + 58, by + 22, nm.length > 8 ? 9 : 12, has ? UI.text : UI.dim);
     txt(locked ? 'bloqueada' : '×' + p.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
   }
+}
+
+/* Mostrador do ângulo (canto de baixo à esquerda): redondo, sai um pouco acima da barra de baixo.
+   Faixa colorida no arco de 0° a 90° com marcas a cada 10°, ponteiro no ângulo atual, o número numa caixinha
+   embaixo do centro, marca amarela na borda e bolinha (no alto, à esquerda) com o ângulo do último tiro.
+   Ao lado, num painel estreito, a barra de fôlego em pé. Desenhado no estilo do jogo (pixel art, paleta UI). */
+const DIAL = { cx: 58, cy: 510, R: 44 };
+// disco em pixel art (linhas de 2 px, borda serrilhada como o resto do jogo)
+function disc(cx, cy, r, color) {
+  ctx.fillStyle = color;
+  for (let dy = -r; dy < r; dy += 2) {
+    const y = dy + 1, w = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)) / 2) * 2;
+    ctx.fillRect(cx - w, cy + dy, w * 2, 2);
+  }
+}
+function drawAngleDial(p, by) {
+  const { cx, cy, R } = DIAL, rad = a => a * Math.PI / 180;
+  const at = (a, r) => [Math.round(cx + Math.cos(rad(a)) * r), Math.round(cy - Math.sin(rad(a)) * r)];
+  const dot = (x, y, s, c) => { ctx.fillStyle = c; ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s); };
+
+  // fôlego: painel estreito ao lado, barra em pé
+  panel(108, by, 46, 56);
+  const st = Math.ceil(p.stamina / p.staminaMax * 10);   // armadura de ouro aumenta o máximo
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i < st ? UI.green : UI.empty; ctx.fillRect(125, by + 46 - i * 4, 12, 3); }
+
+  // corpo: contorno, aro dourado, face azul-noite
+  disc(cx, cy, R + 4, UI.ink);
+  disc(cx, cy, R + 2, UI.gold);
+  disc(cx, cy, R, UI.ink);
+  disc(cx, cy, R - 2, '#141c4a');
+  // faixa colorida de 0° a 90° (turquesa → dourado → rosa) e marcas a cada 10°
+  const band = ['#7ee8e0', '#9fe4c8', '#c8e49a', '#f2cf7a', '#ffb070', '#ff9ec0'];
+  for (let a = 0; a <= 90; a += 1.5) {
+    const c = band[Math.min(band.length - 1, Math.floor(a / 90 * band.length))];
+    for (let r = R - 9; r <= R - 5; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, c); }
+  }
+  for (let a = 0; a <= 90; a += 10) {
+    const big = a % 30 === 0;
+    for (let r = R - (big ? 15 : 12); r <= R - 10; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, big ? UI.text : UI.muted); }
+  }
+  // último ângulo: risco amarelo atravessando a faixa e bolinha com o número no alto, à esquerda
+  if (p.lastAngle != null) {
+    for (let r = R - 12; r <= R; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 3, UI.ink); }
+    for (let r = R - 11; r <= R - 1; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 2, UI.yellow); }
+    const bx = cx - R + 6, byy = cy - R + 6;
+    disc(bx, byy, 12, UI.ink); disc(bx, byy, 10, UI.yellow); disc(bx, byy, 8, '#c8862a');
+    txt(String(p.lastAngle), bx, byy + 1, 10, UI.text, 'center');
+  }
+  // ponteiro do ângulo atual (com contorno) e eixo
+  const a = Math.max(0, Math.min(90, p.angle));
+  for (let r = 4; r <= R - 8; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
+  for (let r = 4; r <= R - 9; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, '#ffffff'); }
+  const [tx, ty] = at(a, R - 9); dot(tx, ty, 4, UI.pink);
+  disc(cx, cy, 6, UI.ink); disc(cx, cy, 4, UI.gold);
+  // número do ângulo numa caixinha embaixo do centro
+  const bw = 40, bh = 20, bx0 = cx - bw / 2, by0 = cy + 12;
+  ctx.fillStyle = UI.ink; ctx.fillRect(bx0 - 2, by0 - 2, bw + 4, bh + 4);
+  ctx.fillStyle = UI.gold; ctx.fillRect(bx0, by0, bw, bh);
+  ctx.fillStyle = '#0e1640'; ctx.fillRect(bx0 + 2, by0 + 2, bw - 4, bh - 4);
+  txt(String(Math.round(p.angle)), cx, by0 + bh / 2 + 1, 16, UI.text, 'center');
 }
 
 /* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
@@ -136,10 +196,11 @@ function drawPowerBar(p, shown, by) {
     const x = Math.round(x0 + FULL_POWER * k);
     ctx.fillStyle = UI.ink; ctx.fillRect(x - 2, top - 3, 4, h + 6); ctx.fillStyle = UI.yellow; ctx.fillRect(x - 1, top - 2, 2, h + 4);
   }
-  if (p.lastPower != null) { // marca da força do último tiro (triângulo sobre a barra)
-    const mx = Math.round(x0 + p.lastPower * k);
-    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 5, top - 8, 10, 4); ctx.fillRect(mx - 3, top - 4, 6, 2);
-    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 3, top - 7, 6, 2); ctx.fillRect(mx - 1, top - 5, 2, 2);
+  if (p.lastPower != null) { // marca da força do último tiro: risco na barra e triângulo logo abaixo dela
+    const mx = Math.round(x0 + p.lastPower * k), b = top + h;
+    ctx.fillStyle = 'rgba(255,216,106,.55)'; ctx.fillRect(mx - 1, top, 2, h);
+    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 3, b + 1, 6, 2); ctx.fillRect(mx - 5, b + 3, 10, 4);
+    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 1, b + 2, 2, 2); ctx.fillRect(mx - 3, b + 4, 6, 2);
   }
 }
 
@@ -186,10 +247,10 @@ const HELP = [
   { s: 'mouse: o cano segue o cursor · segure o clique e solte para atirar' },
   { s: 'após atirar: 2 s para se reposicionar com as setas' },
   { s: '1 2 3 ou clique no slot: armas equipadas · tiro normal sempre livre' },
-  { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1' },
-  { s: 'combinações: gelo+fogo, fogo+gelo, gelo+raio, fogo+raio' },
+  { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1 · e combinam' },
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
-  { s: 'explosões empurram · quedas machucam · caixas na rodada 8 · mar sobe na 16' },
+  { s: 'quedas machucam · armaduras dão bônus pequenos (aba Personagem)' },
+  { s: 'caixas na rodada 8 · mar sobe a partir da 16' },
   { s: 'botão direito arrastado, W A S D ou clique no mini mapa: mexer o mapa' },
   { s: `força ${FULL_POWER}: ângulo = 90 − dist + ${WIND_MULT}×vento a favor + desnível×dist÷${HEIGHT_DIV}`, c: UI.yellow },
   { s: 'T: tabela de força por distância (ângulo fixo)', c: UI.yellow },
@@ -210,9 +271,39 @@ const levelLine = () => {
 function drawLoadout() {
   const L = ui.loadout, lv = ui.profile?.level ?? 1;
   panel(30, 24, 940, 512);
-  const who = L.next === '2p' ? `Jogador ${L.who + 1}` : 'Você';
-  txt('EQUIPAMENTO  ·  ' + who, 500, 56, 24, UI.gold, 'center');
-  txt(levelLine(), 500, 86, 14, UI.green, 'center');
+  // abas (clique ou Tab)
+  for (const [k, label] of [['arsenal', 'ARSENAL'], ['char', 'PERSONAGEM']]) {
+    const r = LOADOUT.tabs[k], on = L.tab === k;
+    panel(r.x, r.y, r.w, r.h, on ? UI.gold : UI.dim);
+    txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, on ? UI.gold : UI.muted, 'center');
+  }
+  txt(L.next === '2p' ? `JOGADOR ${L.who + 1}` : (ui.user || 'VOCÊ').toUpperCase(), 54, 54, 14, TEAMS[L.who].main);
+  txt(levelLine(), 946, 54, 12, UI.green, 'right');
+  if (L.tab === 'char') drawCharacterTab(L, lv); else drawArsenalTab(L, lv);
+  // botões (clicáveis; Esc e Enter fazem o mesmo)
+  const btn = (r, label, border) => { panel(r.x, r.y, r.w, r.h, border); txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, border, 'center'); };
+  if (L.next === '2p') btn(LOADOUT.balanced, 'EQUILIBRADO: ' + (L.balanced ? 'SIM' : 'NÃO'), L.balanced ? UI.teal : UI.muted);
+  btn(LOADOUT.back, 'VOLTAR', UI.muted);
+  btn(LOADOUT.ok, L.next === '2p' && L.who === 0 ? 'PRÓXIMO' : 'COMEÇAR', UI.teal);
+  const tips = L.tab === 'char' ? 'setas: categoria e opção' : 'clique ou ESPAÇO: equipar';
+  txt(tips + '  ·  Tab: aba  ·  Enter: confirmar  ·  Esc: voltar' + (L.next === '2p' ? '  ·  E: equilibrado' : ''), 500, 514, 11, UI.muted, 'center');
+}
+
+// tela própria de personagem (menu → [4]), fora da partida
+function drawCharacterScreen() {
+  const E = ui.charEdit, lv = ui.profile?.level ?? 1;
+  panel(30, 24, 940, 512);
+  txt('PERSONAGEM', 500, 54, 24, UI.gold, 'center');
+  txt((ui.user || '').toUpperCase(), 54, 54, 14, TEAMS[0].main);
+  txt(levelLine(), 946, 54, 12, UI.green, 'right');
+  drawCharacterTab(E, lv);
+  const btn = (r, label, border) => { panel(r.x, r.y, r.w, r.h, border); txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, border, 'center'); };
+  btn(LOADOUT.back, 'VOLTAR', UI.muted);
+  btn(LOADOUT.ok, 'SALVAR', UI.teal);
+  txt('setas: categoria e opção  ·  Enter: salvar  ·  Esc: voltar sem salvar', 500, 514, 11, UI.muted, 'center');
+}
+
+function drawArsenalTab(L, lv) {
   WEAPON_IDS.forEach((id, i) => {
     const W = WEAPONS[id], { x, y, w, h } = LOADOUT.card(i);
     const open = W.level <= lv, picked = L.picks.includes(id), cur = L.cursor === i;
@@ -227,11 +318,76 @@ function drawLoadout() {
   const W = WEAPONS[WEAPON_IDS[L.cursor]];
   txt(W.level <= lv ? W.name + ': ' + W.desc : `${W.name}: libera no nível ${W.level}`, 500, 410, 14, UI.text, 'center');
   txt(`equipadas ${L.picks.length}/${MAX_EQUIP}  ·  o tiro normal está sempre disponível`, 500, 434, 12, UI.muted, 'center');
-  // botões (clicáveis; Esc e Enter fazem o mesmo)
-  const btn = (r, label, border) => { panel(r.x, r.y, r.w, r.h, border); txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, border, 'center'); };
-  btn(LOADOUT.back, 'VOLTAR', UI.muted);
-  btn(LOADOUT.ok, L.next === '2p' && L.who === 0 ? 'PRÓXIMO' : 'COMEÇAR', UI.teal);
-  txt('clique ou ESPAÇO para equipar  ·  setas: escolher  ·  ENTER: confirmar  ·  Esc: voltar', 500, 514, 12, UI.muted, 'center');
+}
+
+// cadeado em pixel art (opções bloqueadas)
+function lockIcon(x, y) {
+  ctx.fillStyle = UI.ink; ctx.fillRect(x - 1, y - 7, 12, 14);
+  ctx.fillStyle = UI.dim; ctx.fillRect(x + 2, y - 6, 6, 2); ctx.fillRect(x + 1, y - 4, 2, 3); ctx.fillRect(x + 7, y - 4, 2, 3);
+  ctx.fillStyle = UI.muted; ctx.fillRect(x, y - 1, 10, 7);
+  ctx.fillStyle = UI.ink; ctx.fillRect(x + 4, y + 1, 2, 3);
+}
+
+// visual da prévia: o que está vestido + as opções que estão sendo olhadas (inclusive bloqueadas)
+function previewLook(L) {
+  const out = { ...L.look };
+  for (const [cat, i] of Object.entries(L.browse)) out[cat] = LOOK[cat][i].id;
+  return out;
+}
+
+function drawCharacterTab(L, lv) {
+  // prévia do boneco (com aura, asas e capa na cor do time); mostra até peças bloqueadas, só para ver
+  const P = LOADOUT.preview, t = clock.t, team = L.who;
+  const look = previewLook(L);
+  const locked = LOOK_CATS.filter(cat => lookOption(cat, look[cat]).level > lv);
+  panel(P.x, P.y, P.w, P.h);
+  const sc = 8, sw = SPR_W * sc, sh = SPR_H * sc, cx = P.x + P.w / 2, feetY = P.y + P.h - 40;
+  const ac = auraColor(look.aura, t);
+  if (ac) {
+    const pulse = 1 + Math.sin(t * 0.1) * .1;
+    ctx.globalCompositeOperation = 'lighter';
+    for (const [r, a] of [[100, .08], [76, .1]]) { ctx.fillStyle = `rgba(${ac},${a})`; ctx.beginPath(); ctx.arc(cx, feetY - 8 * sc, r * pulse, 0, 6.29); ctx.fill(); }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+  const spr = characterSprite(look, team, t >> 3);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spr.r, Math.round(cx - ANCHOR.r * sc), feetY - FEET_ROW * sc, sw, sh);
+  const armor = lookOption('armor', look.armor);
+  txt(armor.name.toUpperCase(), cx, P.y + P.h - 22, 12, armor.id === 'none' ? UI.muted : armor.level > lv ? UI.dim : UI.gold, 'center');
+  if (locked.length) {   // selo de prévia no canto do quadro
+    panel(P.x + 10, P.y + 10, 118, 30, UI.pink);
+    txt('SÓ PRÉVIA', P.x + 69, P.y + 25, 12, UI.pink, 'center');
+  }
+
+  // categorias: ◀ opção ▶ (bloqueadas mostram cadeado e o nível)
+  LOOK_CATS.forEach((cat, i) => {
+    const r = LOADOUT.row(i), opts = LOOK[cat], sel = L.row === i;
+    const idx = L.browse[cat] ?? opts.findIndex(o => o.id === L.look[cat]);
+    const o = opts[idx], open = o.level <= lv;
+    panel(r.x, r.y, r.w, r.h, sel ? '#ffffff' : UI.dim);
+    txt(LOOK_LABELS[cat], r.x + 16, r.y + r.h / 2, 12, sel ? UI.text : UI.muted);
+    const pv = LOADOUT.prev(i), nx = LOADOUT.next(i);
+    chevron(pv.x + 22, pv.y + 16, -1, sel ? UI.gold : UI.dim);
+    chevron(nx.x + 14, nx.y + 16, 1, sel ? UI.gold : UI.dim);
+    const mid = (pv.x + pv.w + nx.x) / 2;
+    if (open) {
+      txt(o.name, mid, r.y + r.h / 2, 12, sel ? UI.teal : UI.text, 'center');
+    } else {
+      txt(`${o.name} · nível ${o.level}`, mid + 8, r.y + r.h / 2, 12, UI.dim, 'center');
+      lockIcon(mid - 92, r.y + r.h / 2);
+    }
+    if (cat === 'skin' || cat === 'hairColor') { // amostra da cor
+      ctx.fillStyle = UI.ink; ctx.fillRect(r.x + 150, r.y + 9, 16, 14);
+      ctx.fillStyle = `rgb(${o.c})`; ctx.fillRect(r.x + 152, r.y + 11, 12, 10);
+    }
+  });
+  // descrição da linha atual: armadura mostra o bônus; o resto é só visual
+  const cat = LOOK_CATS[L.row], o = LOOK[cat][L.browse[cat] ?? LOOK[cat].findIndex(x => x.id === L.look[cat])];
+  const desc = cat === 'armor' ? `${o.name}: ${o.bonus}` : `${LOOK_LABELS[cat]}: só visual, sem bônus`;
+  txt(o.level <= lv ? desc : `${o.name}: libera no nível ${o.level}`, 500, 410, 14, UI.text, 'center');
+  if (locked.length) txt(`prévia com ${locked.length} peça${locked.length > 1 ? 's' : ''} bloqueada${locked.length > 1 ? 's' : ''}: não ${locked.length > 1 ? 'serão salvas' : 'será salva'} (fica o que está liberado)`, 500, 434, 12, UI.pink, 'center');
+  else if (L.balanced) txt('modo equilibrado ligado: os bônus de armadura ficam desligados nesta partida', 500, 434, 12, UI.pink, 'center');
+  else txt('só a armadura dá bônus  ·  a cor do time aparece na barra de vida, na seta e na capa', 500, 434, 12, UI.muted, 'center');
 }
 
 // resultado de XP no fim da partida
@@ -241,7 +397,10 @@ function xpLines() {
   const L = [{ s: `+${r.total} XP` + (r.mult !== 1 ? `  (×${String(r.mult).replace('.', ',')} pela dificuldade)` : ''), c: UI.green, size: 20 }, { s: parts, c: UI.muted }];
   if (r.after > r.before) {
     L.push({ s: `NÍVEL ${r.after}!`, c: UI.gold, size: 20 });
-    if (r.unlocked.length) L.push({ s: 'liberou: ' + r.unlocked.map(id => WEAPONS[id].name).join(', '), c: UI.teal });
+    // armas e visual liberados entre o nível antigo e o novo
+    const news = [...r.unlocked.map(id => WEAPONS[id].name)];
+    for (let lv = r.before + 1; lv <= r.after; lv++) news.push(...looksAt(lv));
+    if (news.length) L.push({ s: 'liberou: ' + news.join(', '), c: UI.teal });
   } else L.push({ s: levelLine(), c: UI.green });
   return L;
 }
@@ -255,7 +414,7 @@ export function drawOverlay() {
       { s: 'DUELO DE ARTILHARIA', size: 32, c: UI.gold },
       { s: `${ui.user || ''}   ·   ${levelLine()}`, c: UI.green },
       { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal },
-      { s: '[0] instruções   ·   [4] sair da conta', c: UI.muted },
+      { s: '[4] personagem   ·   [0] instruções   ·   [5] sair da conta', c: UI.muted },
       { s: netLine(), c: UI.green },
     ];
     if (ui.msg) L.push({ s: ui.msg, c: UI.pink });
@@ -264,13 +423,16 @@ export function drawOverlay() {
     centerPanel([{ s: 'DIFICULDADE DA CPU', size: 24, c: UI.gold }, ...LEVELS.map((l, i) => ({ s: `[${i + 1}] ${l.n}`, c: UI.teal })), { s: 'Esc volta', c: UI.muted }]);
   } else if (ph === 'loadout') {
     drawLoadout();
+  } else if (ph === 'character') {
+    drawCharacterScreen();
   } else if (ph === 'lobby') {
     const dots = '.'.repeat(1 + Math.floor(clock.t / 30) % 3);
     centerPanel([{ s: 'NA FILA' + dots, size: 24, c: UI.gold }, { s: netLine(), c: UI.green }, { s: 'a partida começa quando houver 2 na fila', c: UI.muted }, { s: 'outra máquina: ' + location.host, c: UI.teal }, { s: 'Esc sai da fila', c: UI.muted }], 760);
   } else {
     const p = current();
+    if (ph !== 'over') drawScreenRuler();   // antes do HUD, para o mostrador redondo ficar por cima da régua
     drawHud(p);
-    if (ph !== 'over') { drawScreenRuler(); drawMinimap(); }
+    if (ph !== 'over') drawMinimap();
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
     if (ph === 'banner') {
       const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado

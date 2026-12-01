@@ -1,4 +1,17 @@
-import { WEAPONS, WEAPON_IDS, MAX_LEVEL, XP, LEVELS } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_LEVEL, XP, LEVELS, LOOK, LOOK_CATS, DEFAULT_LOOK } from '../config.js';
+
+// visual: opção liberada no nível lv?
+export const lookUnlocked = (cat, id, lv) => (LOOK[cat].find(o => o.id === id)?.level ?? 99) <= lv;
+
+// visual válido para o nível: o que estiver bloqueado ou não existir volta ao padrão
+export function validLook(look, lv) {
+  const out = {};
+  for (const cat of LOOK_CATS) out[cat] = look && lookUnlocked(cat, look[cat], lv) ? look[cat] : DEFAULT_LOOK[cat];
+  return out;
+}
+
+// novidades visuais de um nível (para mostrar no fim da partida)
+export const looksAt = lv => LOOK_CATS.flatMap(cat => LOOK[cat].filter(o => o.level === lv && o.id !== 'none').map(o => o.name));
 
 // Progressão: níveis, XP e armas liberadas. Só cálculos; quem salva o perfil é o controller.
 

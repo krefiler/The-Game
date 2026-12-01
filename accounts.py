@@ -3,6 +3,7 @@
 Armazenamento: SQLite em data/contas.db (fora de public/ e fora do git).
 Senhas: PBKDF2-SHA256 com salt aleatório por usuário; nunca são guardadas em texto.
 Sessões: token aleatório entregue num cookie HttpOnly; no banco fica só o hash do token.
+Perfil: XP, arsenal (até 3 armas) e visual do personagem, validados contra o nível da conta.
 
 Só biblioteca padrão. As funções aqui são síncronas e rápidas, exceto o hash de senha
 (propositalmente lento), que o servidor roda fora do laço principal.
@@ -29,6 +30,20 @@ WEAPON_LEVEL = {"triple": 1, "double": 1, "grenade": 2, "fire": 2, "drill": 4, "
                 "frag": 7, "lightning": 8, "tele": 10, "bomb": 12}
 MAX_LEVEL, MAX_EQUIP = 12, 3
 XP_FIRST, XP_PER_LEVEL = 150, 50
+# visual do personagem: nível que libera cada opção (manter em sincronia com LOOK em public/js/config.js)
+LOOK_LEVEL = {
+    "skin": {"pale": 1, "light": 1, "tan": 1, "brown": 1, "dark": 1, "deep": 1, "green": 4, "purple": 4, "grey": 4},
+    "hairStyle": {"short": 1, "spiky": 1, "mohawk": 2, "long": 2, "ponytail": 9, "elemental": 11},
+    "hairColor": {"black": 1, "brown": 1, "blond": 1, "red": 1, "white": 1, "blue": 2, "pink": 2, "green": 2, "violet": 2,
+                  "fire": 11, "ice": 11, "shock": 11},
+    "armor": {"none": 1, "leather": 3, "iron": 5, "gold": 7, "arcane": 10, "legend": 12},
+    "cape": {"none": 1, "cape": 4},
+    "wings": {"none": 1, "feathers": 6, "bat": 9, "flame": 12},
+    "aura": {"none": 1, "simple": 5, "fire": 8, "ice": 8, "shock": 8, "rainbow": 12},
+    "trail": {"none": 1, "sparkle": 10},
+}
+DEFAULT_LOOK = {"skin": "light", "hairStyle": "short", "hairColor": "brown", "armor": "none",
+                "cape": "none", "wings": "none", "aura": "none", "trail": "none"}
 # limite de XP aceito por partida: o máximo possível é (20+50+50+25*1+10*n) * 1,5 — com folga para várias combinações
 MAX_XP_PER_MATCH = 400
 
@@ -63,6 +78,7 @@ def init_db():
                 salt BLOB NOT NULL,
                 xp INTEGER NOT NULL DEFAULT 0,
                 loadout TEXT NOT NULL DEFAULT '[]',
+                appearance TEXT NOT NULL DEFAULT '{}',
                 created REAL NOT NULL
             );
             CREATE TABLE IF NOT EXISTS sessions (
@@ -72,6 +88,10 @@ def init_db():
             );
         """)
         con.execute("DELETE FROM sessions WHERE expires < ?", (time.time(),))
+        # bancos criados antes do visual do personagem ganham a coluna nova
+        cols = [r["name"] for r in con.execute("PRAGMA table_info(users)")]
+        if "appearance" not in cols:
+            con.execute("ALTER TABLE users ADD COLUMN appearance TEXT NOT NULL DEFAULT '{}'")
 
 
 def hash_password(password, salt):
@@ -79,8 +99,19 @@ def hash_password(password, salt):
     return hashlib.pbkdf2_hmac("sha256", password.encode(), salt, PBKDF2_ITER)
 
 
+def clean_look(look, lv):
+    """Visual válido para o nível: opção bloqueada ou desconhecida volta ao padrão."""
+    look = look if isinstance(look, dict) else {}
+    return {cat: (look.get(cat) if LOOK_LEVEL[cat].get(look.get(cat), 99) <= lv else DEFAULT_LOOK[cat]) for cat in LOOK_LEVEL}
+
+
 def _profile(row):
-    return {"username": row["username"], "xp": row["xp"], "loadout": json.loads(row["loadout"])}
+    try:
+        look = json.loads(row["appearance"])
+    except (ValueError, TypeError):
+        look = {}
+    return {"username": row["username"], "xp": row["xp"], "loadout": json.loads(row["loadout"]),
+            "appearance": clean_look(look, level_from_xp(row["xp"]))}
 
 
 def validate_new(username, password):
@@ -143,21 +174,34 @@ def user_by_token(token):
     return {"id": row["id"], **_profile(row)} if row else None
 
 
-def save_loadout(user_id, loadout):
-    """Guarda o arsenal: ids válidos, sem repetição, liberados no nível do usuário, até MAX_EQUIP."""
+def save_profile(user_id, loadout=None, appearance=None):
+    """Guarda arsenal e/ou visual. Arsenal: ids válidos, sem repetição, liberados no nível, até MAX_EQUIP.
+    Visual: cada opção precisa estar liberada no nível (senão volta ao padrão)."""
     with _db() as con:
         row = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
         lv = level_from_xp(row["xp"])
-        if not isinstance(loadout, list):
-            loadout = []
-        clean = []
-        for w in loadout:
-            if isinstance(w, str) and WEAPON_LEVEL.get(w, 99) <= lv and w not in clean:
-                clean.append(w)
-        clean = clean[:MAX_EQUIP]
-        con.execute("UPDATE users SET loadout = ? WHERE id = ?", (json.dumps(clean), user_id))
+        if loadout is not None:
+            clean = []
+            for w in loadout if isinstance(loadout, list) else []:
+                if isinstance(w, str) and WEAPON_LEVEL.get(w, 99) <= lv and w not in clean:
+                    clean.append(w)
+            con.execute("UPDATE users SET loadout = ? WHERE id = ?", (json.dumps(clean[:MAX_EQUIP]), user_id))
+        if appearance is not None:
+            con.execute("UPDATE users SET appearance = ? WHERE id = ?", (json.dumps(clean_look(appearance, lv)), user_id))
         row = con.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
     return _profile(row)
+
+
+def clean_for_match(username, loadout, look):
+    """Arsenal e visual que o jogador quer usar no online, validados pelo nível da conta dele."""
+    with _db() as con:
+        row = con.execute("SELECT xp FROM users WHERE username_key = ?", (str(username).lower(),)).fetchone()
+    lv = level_from_xp(row["xp"]) if row else 1
+    clean = []
+    for w in loadout if isinstance(loadout, list) else []:
+        if isinstance(w, str) and WEAPON_LEVEL.get(w, 99) <= lv and w not in clean:
+            clean.append(w)
+    return clean[:MAX_EQUIP], clean_look(look, lv)
 
 
 def add_xp(user_id, gain):

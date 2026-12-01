@@ -14,6 +14,6 @@ export const api = {
   login: (username, password) => call('login', { username, password }),
   register: (username, password) => call('register', { username, password }),
   logout: () => call('logout', {}),
-  saveLoadout: loadout => call('profile', { loadout }),
+  saveProfile: (loadout, appearance) => call('profile', { loadout, appearance }),
   addXp: gain => call('xp', { gain }),
 };

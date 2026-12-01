@@ -1,4 +1,4 @@
-import { W, GRAVITY, VMAX, WIND_K, SUB, REPO_TIME, KNOCK, SHOT, SHARDS } from '../config.js';
+import { W, GRAVITY, VMAX, WIND_K, SUB, REPO_TIME, SHOT, SHARDS, BODY_Y, HIT_R, MUZZLE_Y } from '../config.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game } from './state.js';
@@ -8,7 +8,7 @@ import { applyElement, spawnFlames, spawnIcePlatform } from './elements.js';
 
 export function muzzle(p, ang) {
   const a = ang * Math.PI / 180;
-  return { x: p.x + Math.cos(a) * p.dir * 20, y: p.y - 12 - Math.sin(a) * 20 };
+  return { x: p.x + Math.cos(a) * p.dir * 20, y: p.y - MUZZLE_Y - Math.sin(a) * 20 };
 }
 export function launchVel(p, ang, pow) {
   const a = ang * Math.PI / 180, v = pow / 100 * VMAX;
@@ -18,7 +18,7 @@ export function launchVel(p, ang, pow) {
 // dispara a arma escolhida (game.item) com a força pow; a fase passa a 'flying'
 export function fire(p, pow) {
   emit('shot:fired', { p, x: p.x, y: p.y, dir: p.dir, angle: p.angle, pow, item: game.item });
-  p.lastPower = pow; p.trail = [];
+  p.lastPower = pow; p.lastAngle = Math.round(p.angle); p.trail = [];   // marcas do último tiro no HUD
   // arma não equipada ou sem munição (ex.: mensagem inválida da rede) vira tiro normal
   const ang = Math.round(p.angle), kind = game.item && p.items[game.item] > 0 ? game.item : null;
   if (kind) p.items[kind]--;
@@ -63,8 +63,8 @@ export const shotsActive = () => game.projectiles.length > 0 || game.pending.len
 function hitPlayer(b) {
   for (const p of game.players) {
     if (!p.alive || (p === b.owner && b.age < 15)) continue;
-    const dx = b.x - p.x, dy = b.y - (p.y - 9);
-    if (dx * dx + dy * dy < 169) return true;
+    const dx = b.x - p.x, dy = b.y - (p.y - BODY_Y);
+    if (dx * dx + dy * dy < HIT_R * HIT_R) return true;
   }
   return false;
 }
@@ -141,22 +141,18 @@ function teleport(b) {
   emit('player:teleported', { p, from, to: { x, y } });
 }
 
-// explosão: abre cratera, causa dano e empurra (para longe do centro e sempre um pouco para cima)
+// explosão: abre cratera e causa dano (que cai com a distância); não empurra ninguém
 function explode(b) {
   b.dead = true;
   carve(b.x, b.y, b.r);
   emit('shot:exploded', { x: b.x, y: b.y, r: b.r, big: !!b.big, element: b.element || null });
   for (const p of game.players) {
     if (!p.alive) continue;
-    const ex = p.x - b.x, ey = (p.y - 9) - b.y, d = Math.hypot(ex, ey), reach = b.r + 12;
+    const d = Math.hypot(p.x - b.x, (p.y - BODY_Y) - b.y), reach = b.r + 12;
     if (d >= reach) continue;
     p.lastHitBy = b.owner;
-    hurt(p, Math.round(b.dmg * (1 - 0.7 * d / reach)), false, b.owner);
+    hurt(p, Math.round(b.dmg * (1 - 0.7 * d / reach)), false, b.owner, true);
     if (p.alive && b.element) applyElement(p, b.element, b.owner);
-    if (p.alive) {
-      const f = b.dmg * KNOCK * (1 - 0.6 * d / reach), nx = d > 0.01 ? ex / d : 0, ny = d > 0.01 ? ey / d : -1;
-      p.vx += nx * f; p.vy = Math.min(p.vy + ny * f, -f * 0.55); p.y -= 1;
-    }
   }
   if (b.element === 'fire') spawnFlames(b.x, b.y, b.r, b.owner);   // fogo queima a grama em volta
 }

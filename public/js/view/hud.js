@@ -106,36 +106,64 @@ function drawHud(p) {
   }
 }
 
-/* Mostrador do ângulo (painel da esquerda, embaixo): quarto de círculo de 0° a 90° com marcas a cada 10°,
-   ponteiro no ângulo atual e marca amarela no ângulo do último tiro (p.lastAngle), para repetir ou corrigir.
-   À direita: o ângulo em número, o último ângulo e o fôlego. */
+/* Mostrador do ângulo (canto de baixo à esquerda): redondo, sai um pouco acima da barra de baixo.
+   Faixa colorida no arco de 0° a 90° com marcas a cada 10°, ponteiro no ângulo atual, o número numa caixinha
+   embaixo do centro, marca amarela na borda e bolinha (no alto, à esquerda) com o ângulo do último tiro.
+   Ao lado, num painel estreito, a barra de fôlego em pé. Desenhado no estilo do jogo (pixel art, paleta UI). */
+const DIAL = { cx: 58, cy: 510, R: 44 };
+// disco em pixel art (linhas de 2 px, borda serrilhada como o resto do jogo)
+function disc(cx, cy, r, color) {
+  ctx.fillStyle = color;
+  for (let dy = -r; dy < r; dy += 2) {
+    const y = dy + 1, w = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)) / 2) * 2;
+    ctx.fillRect(cx - w, cy + dy, w * 2, 2);
+  }
+}
 function drawAngleDial(p, by) {
-  panel(12, by, 140, 56);
-  const cx = 22, cy = by + 48, R = 36, rad = a => a * Math.PI / 180;
+  const { cx, cy, R } = DIAL, rad = a => a * Math.PI / 180;
   const at = (a, r) => [Math.round(cx + Math.cos(rad(a)) * r), Math.round(cy - Math.sin(rad(a)) * r)];
   const dot = (x, y, s, c) => { ctx.fillStyle = c; ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s); };
-  // fundo do quarto de círculo, arco e marcas a cada 10° (maiores em 0, 30, 60 e 90)
-  ctx.fillStyle = 'rgba(126,232,224,.07)';
-  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI / 2, 0); ctx.closePath(); ctx.fill();
-  for (let a = 0; a <= 90; a += 3) { const [x, y] = at(a, R); dot(x, y, 2, UI.dim); }
+
+  // fôlego: painel estreito ao lado, barra em pé
+  panel(108, by, 46, 56);
+  const st = Math.ceil(p.stamina / 10);
+  for (let i = 0; i < 10; i++) { ctx.fillStyle = i < st ? UI.green : UI.empty; ctx.fillRect(125, by + 46 - i * 4, 12, 3); }
+
+  // corpo: contorno, aro dourado, face azul-noite
+  disc(cx, cy, R + 4, UI.ink);
+  disc(cx, cy, R + 2, UI.gold);
+  disc(cx, cy, R, UI.ink);
+  disc(cx, cy, R - 2, '#141c4a');
+  // faixa colorida de 0° a 90° (turquesa → dourado → rosa) e marcas a cada 10°
+  const band = ['#7ee8e0', '#9fe4c8', '#c8e49a', '#f2cf7a', '#ffb070', '#ff9ec0'];
+  for (let a = 0; a <= 90; a += 1.5) {
+    const c = band[Math.min(band.length - 1, Math.floor(a / 90 * band.length))];
+    for (let r = R - 9; r <= R - 5; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, c); }
+  }
   for (let a = 0; a <= 90; a += 10) {
     const big = a % 30 === 0;
-    for (let r = R - (big ? 6 : 3); r <= R; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, big ? UI.muted : UI.dim); }
+    for (let r = R - (big ? 15 : 12); r <= R - 10; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, big ? UI.text : UI.muted); }
   }
-  // último ângulo: risco e triângulo amarelos na borda
+  // último ângulo: risco amarelo atravessando a faixa e bolinha com o número no alto, à esquerda
   if (p.lastAngle != null) {
-    for (let r = R - 8; r <= R + 1; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 2, UI.yellow); }
-    const [tx, ty] = at(p.lastAngle, R + 4); dot(tx, ty, 6, UI.ink); dot(tx, ty, 4, UI.yellow);
+    for (let r = R - 12; r <= R; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 3, UI.ink); }
+    for (let r = R - 11; r <= R - 1; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 2, UI.yellow); }
+    const bx = cx - R + 6, byy = cy - R + 6;
+    disc(bx, byy, 12, UI.ink); disc(bx, byy, 10, UI.yellow); disc(bx, byy, 8, '#c8862a');
+    txt(String(p.lastAngle), bx, byy + 1, 10, UI.text, 'center');
   }
-  // ponteiro do ângulo atual (com contorno)
+  // ponteiro do ângulo atual (com contorno) e eixo
   const a = Math.max(0, Math.min(90, p.angle));
-  for (let r = 3; r <= R - 4; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
-  for (let r = 3; r <= R - 4; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, UI.text); }
-  dot(cx, cy, 6, UI.ink); dot(cx, cy, 4, UI.gold);
-  // números e fôlego
-  txt(Math.round(p.angle) + '°', 106, by + 17, 16, UI.text, 'center');
-  if (p.lastAngle != null) txt('último ' + p.lastAngle + '°', 106, by + 32, 8, UI.yellow, 'center');
-  for (let i = 0; i < 16; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 6.25) ? UI.green : UI.empty; ctx.fillRect(66 + i * 5, by + 41, 4, 6); }
+  for (let r = 4; r <= R - 8; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
+  for (let r = 4; r <= R - 9; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, '#ffffff'); }
+  const [tx, ty] = at(a, R - 9); dot(tx, ty, 4, UI.pink);
+  disc(cx, cy, 6, UI.ink); disc(cx, cy, 4, UI.gold);
+  // número do ângulo numa caixinha embaixo do centro
+  const bw = 40, bh = 20, bx0 = cx - bw / 2, by0 = cy + 12;
+  ctx.fillStyle = UI.ink; ctx.fillRect(bx0 - 2, by0 - 2, bw + 4, bh + 4);
+  ctx.fillStyle = UI.gold; ctx.fillRect(bx0, by0, bw, bh);
+  ctx.fillStyle = '#0e1640'; ctx.fillRect(bx0 + 2, by0 + 2, bw - 4, bh - 4);
+  txt(String(Math.round(p.angle)), cx, by0 + bh / 2 + 1, 16, UI.text, 'center');
 }
 
 /* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
@@ -300,8 +328,9 @@ export function drawOverlay() {
     centerPanel([{ s: 'NA FILA' + dots, size: 24, c: UI.gold }, { s: netLine(), c: UI.green }, { s: 'a partida começa quando houver 2 na fila', c: UI.muted }, { s: 'outra máquina: ' + location.host, c: UI.teal }, { s: 'Esc sai da fila', c: UI.muted }], 760);
   } else {
     const p = current();
+    if (ph !== 'over') drawScreenRuler();   // antes do HUD, para o mostrador redondo ficar por cima da régua
     drawHud(p);
-    if (ph !== 'over') { drawScreenRuler(); drawMinimap(); }
+    if (ph !== 'over') drawMinimap();
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
     if (ph === 'banner') {
       const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado

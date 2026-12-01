@@ -53,6 +53,10 @@ export const ui = {
 export const current = () => game.players[game.cur];
 export const isOnline = () => game.mode === 'online';
 export const remoteTurn = () => isOnline() && game.cur !== session.me;
+// o jogador desta máquina: no online, o meu; contra a CPU, o jogador 1; no 2 jogadores local, quem está na vez.
+// A barra de baixo, as réguas e o ângulo ajustável na vez do adversário são sempre dele.
+export const localPlayer = () =>
+  isOnline() ? game.players[session.me] : game.mode === 'cpu' ? game.players[0] : game.players[game.cur];
 export const inMatch = () => !['login', 'menu', 'character', 'diff', 'loadout', 'lobby'].includes(game.phase);
 
 // estatística da partida para o XP (dano causado, inimigos no mar, combinações)

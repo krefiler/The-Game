@@ -1,5 +1,5 @@
 import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV, LOOK, LOOK_CATS, LOOK_LABELS, lookOption } from '../config.js';
-import { game, session, ui, current, isOnline } from '../model/state.js';
+import { game, session, ui, current, isOnline, localPlayer } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
@@ -54,8 +54,10 @@ export function weaponIcon(id, x, y, dim) {
 
 const STATUS_LABEL = [['burn', 'QUEIMANDO', '#ff9a46'], ['frozen', 'CONGELADO', '#9fe4ff'], ['shock', 'ELETRIFICADO', '#ffe46a']];
 
+// p = jogador da vez (painel de cima); me = jogador desta máquina (barra de baixo, sempre o meu,
+// inclusive na vez do adversário — dá para ajustar o ângulo enquanto espera)
 function drawHud(p) {
-  const ph = game.phase;
+  const ph = game.phase, me = localPlayer() || p, myTurn = me === p;
   panel(12, 10, 330, 48);
   txt(p.name, 30, 34, 16, TEAMS[p.team].main);
   if (p.cpu && (ph === 'aim' || ph === 'charging')) txt('pensando...', 326, 34, 16, UI.muted, 'right');
@@ -79,7 +81,7 @@ function drawHud(p) {
     const n = Math.abs(game.wind), d = Math.sign(game.wind), start = 500 - (n * 10) / 2;
     for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 52, d, i / n > .6 ? '#ffffff' : UI.teal);
     // em relação a quem joga: a favor (+) ou contra (−) — é o número que entra na fórmula da força cheia
-    const along = game.wind * (p.dir || 1);
+    const along = game.wind * (me.dir || 1);
     // e quanto isso vale em graus na fórmula da força 95 (× WIND_MULT)
     txt((along > 0 ? 'a favor +' : 'contra −') + n + '  ·  ' + (along > 0 ? '+' : '−') + n * WIND_MULT + '°', 500, 70, 10, along > 0 ? UI.green : UI.pink, 'center');
   } else txt('—', 500, 52, 16, UI.teal, 'center');
@@ -90,14 +92,14 @@ function drawHud(p) {
 
   // barra inferior: ângulo/fôlego · força · 3 armas equipadas (teclas 1–3)
   const by = 494;
-  drawAngleDial(p, by);
+  drawAngleDial(me, by);
 
-  drawPowerBar(p, ph === 'charging' ? game.power : 0, by);
+  drawPowerBar(me, myTurn && ph === 'charging' ? game.power : 0, by);
 
-  const locked = !!p.status.shock;   // eletrificado: sem armas especiais
+  const locked = !!me.status.shock;   // eletrificado: sem armas especiais
   for (let i = 0; i < MAX_EQUIP; i++) {
-    const id = p.loadout[i], { x, w } = HUD_SLOT(i);
-    const sel = id && game.item === id, has = id && p.items[id] > 0 && !locked;
+    const id = me.loadout[i], { x, w } = HUD_SLOT(i);
+    const sel = id && myTurn && game.item === id, has = id && me.items[id] > 0 && !locked;
     panel(x, by, w, 56, sel ? UI.teal : UI.gold);
     if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, w - 8, 48); }
     txt(String(i + 1), x + 12, by + 17, 12, UI.gold, 'center');
@@ -105,71 +107,96 @@ function drawHud(p) {
     weaponIcon(id, x + 36, by + 30, !has);
     const nm = WEAPONS[id].name.replace('Tiro ', '');   // nomes longos (Fragmentação, Teletransporte) em fonte menor
     txt(nm, x + 58, by + 22, nm.length > 8 ? 9 : 12, has ? UI.text : UI.dim);
-    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
+    txt(locked ? 'bloqueada' : '×' + me.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
   }
 }
 
-/* Mostrador do ângulo (canto de baixo à esquerda): redondo, sai um pouco acima da barra de baixo.
-   Faixa colorida no arco de 0° a 90° com marcas a cada 10°, ponteiro no ângulo atual, o número numa caixinha
-   embaixo do centro, marca amarela na borda e bolinha (no alto, à esquerda) com o ângulo do último tiro.
-   Ao lado, num painel estreito, a barra de fôlego em pé. Desenhado no estilo do jogo (pixel art, paleta UI). */
-const DIAL = { cx: 58, cy: 510, R: 44 };
-// disco em pixel art (linhas de 2 px, borda serrilhada como o resto do jogo)
-function disc(cx, cy, r, color) {
-  ctx.fillStyle = color;
-  for (let dy = -r; dy < r; dy += 2) {
-    const y = dy + 1, w = Math.floor(Math.sqrt(Math.max(0, r * r - y * y)) / 2) * 2;
-    ctx.fillRect(cx - w, cy + dy, w * 2, 2);
-  }
-}
+/* Mostrador do ângulo (canto de baixo à esquerda, saindo um pouco acima da barra).
+   Aro dourado com relevo, face azul-noite em degradê, faixa colorida de 0° a 90° (turquesa → dourado → rosa),
+   marcas a cada 5° (maiores a cada 10°) e números em 0, 30, 60 e 90. Ponteiro afinado no ângulo real
+   (mira + inclinação do chão), marca amarela e bolinha com o último ângulo, inclinação do chão dentro da face
+   e o número numa caixinha embaixo. Ao lado, num painel estreito, o fôlego em pé. */
+const DIAL = { cx: 58, cy: 508, R: 44 };
+function circle(x, y, r, fill) { ctx.fillStyle = fill; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); }
 function drawAngleDial(p, by) {
   const { cx, cy, R } = DIAL, rad = a => a * Math.PI / 180;
-  const at = (a, r) => [Math.round(cx + Math.cos(rad(a)) * r), Math.round(cy - Math.sin(rad(a)) * r)];
-  const dot = (x, y, s, c) => { ctx.fillStyle = c; ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s); };
+  const at = (a, r) => [cx + Math.cos(rad(a)) * r, cy - Math.sin(rad(a)) * r];
 
   // fôlego: painel estreito ao lado, barra em pé
   panel(108, by, 46, 56);
   const st = Math.ceil(p.stamina / p.staminaMax * 10);   // armadura de ouro aumenta o máximo
   for (let i = 0; i < 10; i++) { ctx.fillStyle = i < st ? UI.green : UI.empty; ctx.fillRect(125, by + 46 - i * 4, 12, 3); }
 
-  // corpo: contorno, aro dourado, face azul-noite
-  disc(cx, cy, R + 4, UI.ink);
-  disc(cx, cy, R + 2, UI.gold);
-  disc(cx, cy, R, UI.ink);
-  disc(cx, cy, R - 2, '#141c4a');
-  // faixa colorida de 0° a 90° (turquesa → dourado → rosa) e marcas a cada 10°
-  const band = ['#7ee8e0', '#9fe4c8', '#c8e49a', '#f2cf7a', '#ffb070', '#ff9ec0'];
-  for (let a = 0; a <= 90; a += 1.5) {
-    const c = band[Math.min(band.length - 1, Math.floor(a / 90 * band.length))];
-    for (let r = R - 9; r <= R - 5; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, c); }
+  ctx.save();
+  // sombra, contorno, aro dourado com relevo (claro em cima, escuro embaixo)
+  circle(cx + 2, cy + 3, R + 7, 'rgba(0,0,0,.35)');
+  circle(cx, cy, R + 6, UI.ink);
+  const rim = ctx.createLinearGradient(0, cy - R, 0, cy + R);
+  rim.addColorStop(0, '#fff0b8'); rim.addColorStop(.45, UI.gold); rim.addColorStop(1, '#8a5a24');
+  circle(cx, cy, R + 4, rim);
+  circle(cx, cy, R + 1, UI.ink);
+  // face em degradê radial, com o quarto de 0–90° levemente iluminado
+  const face = ctx.createRadialGradient(cx - 10, cy - 14, 4, cx, cy, R);
+  face.addColorStop(0, '#2e3c86'); face.addColorStop(1, '#0c1238');
+  circle(cx, cy, R, face);
+  ctx.fillStyle = 'rgba(126,232,224,.07)';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R - 2, -Math.PI / 2, 0); ctx.closePath(); ctx.fill();
+
+  // faixa colorida contínua de 0° a 90°
+  ctx.lineCap = 'butt';
+  const BAND = ['#7ee8e0', '#a8e6b0', '#f2cf7a', '#ffb070', '#ff9ec0'];
+  for (let i = 0; i < 90; i += 2) {
+    ctx.strokeStyle = BAND[Math.min(BAND.length - 1, Math.floor(i / 90 * BAND.length))];
+    ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(cx, cy, R - 5, -rad(i + 2.2), -rad(i), false); ctx.stroke();
   }
-  for (let a = 0; a <= 90; a += 10) {
-    const big = a % 30 === 0;
-    for (let r = R - (big ? 15 : 12); r <= R - 10; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, big ? UI.text : UI.muted); }
+  // marcas: a cada 5° curtas, a cada 10° maiores; números em 0, 30, 60, 90
+  for (let a = 0; a <= 90; a += 5) {
+    const big = a % 10 === 0, [x1, y1] = at(a, R - 9), [x2, y2] = at(a, R - (big ? 15 : 12));
+    ctx.strokeStyle = big ? UI.text : UI.muted; ctx.lineWidth = big ? 2 : 1;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
-  // último ângulo: risco amarelo atravessando a faixa e bolinha com o número no alto, à esquerda
+  { const [x0, y0] = at(0, R - 20), [x9, y9] = at(90, R - 21);   // só as pontas da escala, para não amontoar
+    txt('0', Math.round(x0), Math.round(y0) + 1, 8, UI.muted, 'center'); txt('90', Math.round(x9) + 1, Math.round(y9), 8, UI.muted, 'center'); }
+
+  // último ângulo: marca amarela grossa atravessando a faixa (dentro do aro)
   if (p.lastAngle != null) {
-    for (let r = R - 12; r <= R; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 3, UI.ink); }
-    for (let r = R - 11; r <= R - 1; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 2, UI.yellow); }
-    const bx = cx - R + 6, byy = cy - R + 6;
-    disc(bx, byy, 12, UI.ink); disc(bx, byy, 10, UI.yellow); disc(bx, byy, 8, '#c8862a');
-    txt(String(p.lastAngle), bx, byy + 1, 10, UI.text, 'center');
+    const la = Math.max(0, Math.min(90, p.lastAngle));
+    const [x1, y1] = at(la, R - 16), [x2, y2] = at(la, R - 1);
+    ctx.strokeStyle = UI.ink; ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    ctx.strokeStyle = UI.yellow; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   }
-  // ponteiro do ângulo real (mira + inclinação do chão), com contorno, e eixo; fora de 0–90 o ponteiro para na borda
+
+  // ponteiro afinado no ângulo real (fora de 0–90 ele para na borda; o número mostra o valor exato)
   const real = realAngle(p), tilt = groundTilt(p) * (p.dir || 1);
-  const a = Math.max(0, Math.min(90, real));
-  for (let r = 4; r <= R - 8; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
-  for (let r = 4; r <= R - 9; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, '#ffffff'); }
-  const [tx, ty] = at(a, R - 9); dot(tx, ty, 4, UI.pink);
-  disc(cx, cy, 6, UI.ink); disc(cx, cy, 4, UI.gold);
+  const a = Math.max(0, Math.min(90, real)), L = R - 9;
+  const [tipx, tipy] = at(a, L), [bl, blY] = at(a + 90, 3), [br, brY] = at(a - 90, 3), [tl, tlY] = at(a + 180, 8);
+  const needle = () => { ctx.beginPath(); ctx.moveTo(tipx, tipy); ctx.lineTo(bl, blY); ctx.lineTo(tl, tlY); ctx.lineTo(br, brY); ctx.closePath(); };
+  needle(); ctx.strokeStyle = UI.ink; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.stroke();
+  needle(); ctx.fillStyle = '#ffffff'; ctx.fill();
+  { const [px, py] = at(a, L - 8); ctx.strokeStyle = UI.pink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(tipx, tipy); ctx.stroke(); }
+  // eixo
+  circle(cx, cy, 6, UI.ink); circle(cx, cy, 4.5, UI.gold); circle(cx - 1.5, cy - 1.5, 1.6, '#fff6d8');
+
+  // inclinação do chão (já somada no número), dentro da face, à esquerda do eixo
+  if (tilt) {
+    const c = tilt > 0 ? UI.green : UI.pink;
+    txt('chão', cx - 23, cy - 8, 8, c, 'center'); txt((tilt > 0 ? '+' : '−') + Math.abs(tilt) + '°', cx - 23, cy + 3, 8, c, 'center');
+  }
+
   // número do ângulo numa caixinha embaixo do centro
-  const bw = 40, bh = 20, bx0 = cx - bw / 2, by0 = cy + 12;
-  ctx.fillStyle = UI.ink; ctx.fillRect(bx0 - 2, by0 - 2, bw + 4, bh + 4);
-  ctx.fillStyle = UI.gold; ctx.fillRect(bx0, by0, bw, bh);
-  ctx.fillStyle = '#0e1640'; ctx.fillRect(bx0 + 2, by0 + 2, bw - 4, bh - 4);
-  txt(String(real), cx, by0 + bh / 2 + 1, 16, UI.text, 'center');
-  // inclinação do chão (já somada no número): etiqueta no alto, à direita do mostrador
-  if (tilt) txt('chão ' + (tilt > 0 ? '+' : '−') + Math.abs(tilt) + '°', cx + R + 6, cy - R - 4, 10, tilt > 0 ? UI.green : UI.pink, 'center');
+  const bw = 46, bh = 20, bx0 = cx - bw / 2, by0 = cy + 12;
+  ctx.fillStyle = UI.ink; ctx.beginPath(); ctx.roundRect(bx0 - 2, by0 - 2, bw + 4, bh + 4, 5); ctx.fill();
+  ctx.fillStyle = UI.gold; ctx.beginPath(); ctx.roundRect(bx0, by0, bw, bh, 4); ctx.fill();
+  ctx.fillStyle = '#0e1640'; ctx.beginPath(); ctx.roundRect(bx0 + 2, by0 + 2, bw - 4, bh - 4, 3); ctx.fill();
+  txt(real + '°', cx + 2, by0 + bh / 2 + 1, 14, UI.text, 'center');
+
+  // bolinha com o último ângulo (no alto, à esquerda do aro)
+  if (p.lastAngle != null) {
+    const bx = cx - R + 2, byy = cy - R + 2;
+    circle(bx, byy, 12, UI.ink); circle(bx, byy, 10.5, UI.yellow); circle(bx, byy, 8.5, '#b9741f');
+    txt(String(p.lastAngle), bx, byy + 1, 10, '#fff6e0', 'center');
+  }
+  ctx.restore();
 }
 
 /* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo

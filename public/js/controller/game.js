@@ -1,7 +1,7 @@
 import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS, LOOK, LOOK_CATS, P2_LOOK } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
-import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
+import { game, session, ui, current, isOnline, remoteTurn, inMatch, localPlayer } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
 import { walk, airborne, moveStep, canUseSpecials } from '../model/players.js';
 import { fire, shotsActive } from '../model/weapons.js';
@@ -228,12 +228,20 @@ function humanStep(p) {
   }
 }
 
+// jogador desta máquina esperando a vez do adversário (pode ajustar o ângulo); null se for a vez dele
+function waitingPlayer() {
+  const me = localPlayer();
+  if (!me || !me.alive || me === current() || me.cpu || game.phase === 'over') return null;
+  return me;
+}
+
 // um passo de 1/60 s
 export function update() {
   frame++;
   refreshCursor();
   if (!inMatch()) return;
   lookStep();
+  { const me = waitingPlayer(); if (me) aimKeysStep(me); }   // segurar ↑ ↓ na vez do adversário
   stepWorld(canCollect());
   const p = current(), ph = game.phase;
 
@@ -304,7 +312,15 @@ export function onKeyDown(code) {
     return;
   }
 
-  if (!humanTurn()) return;
+  // vez do adversário (CPU ou online): as setas ↑ ↓ ajustam o MEU ângulo, para deixar a mira pronta
+  if (!humanTurn()) {
+    const me = waitingPlayer();
+    if (me && (code === 'ArrowUp' || code === 'ArrowDown')) {
+      stepAngle(me, code === 'ArrowUp' ? 1 : -1);
+      aimRepeat = AIM_REPEAT_DELAY * (me.status.frozen ? 2 : 1);
+    }
+    return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   // seta para cima/baixo: 1° por toque (segurar repete devagar, ver aimKeysStep)
   if ((code === 'ArrowUp' || code === 'ArrowDown') && ph === 'aim') {

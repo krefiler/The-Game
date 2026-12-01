@@ -3,17 +3,29 @@ import { FPS } from './config.js';
 import { game } from './model/state.js';
 import { newWorld } from './model/match.js';
 import { initView, tickView, render } from './view/renderer.js';
+import { minimapToWorld } from './view/minimap.js';
+import { screenToWorld } from './view/camera.js';
 import { bindInput } from './controller/input.js';
-import { update, onKeyDown, onKeyUp, onMouseMove, onMouseDown, onMouseUp, isPaused, startGame } from './controller/game.js';
+import { update, onKeyDown, onKeyUp, onMouseMove, onMouseDown, onMouseUp, dragLook, isPaused, startGame } from './controller/game.js';
 import { bindMouse } from './controller/mouse.js';
 import { connect } from './controller/network.js';
 import { setXp, profile } from './controller/profile.js';
 import { initAuth } from './controller/auth.js';
 
 game.phase = 'login';   // até o servidor responder se já existe sessão
-initView(document.getElementById('game'));
+const canvas = document.getElementById('game');
+initView(canvas);
 bindInput({ down: onKeyDown, up: onKeyUp });
-bindMouse(document.getElementById('game'), { move: onMouseMove, down: onMouseDown, up: onMouseUp });
+// mouse: o controller recebe o ponto na tela e também onde ele cai no mapa (a câmera é da view):
+// world = ponto do mundo sob o mouse; map = ponto do mapa sob o mini mapa (se estiver sobre ele);
+// mapAny = o mesmo, preso à borda do mini mapa (para arrastar a vista sem "escapar")
+const at = pt => ({ world: screenToWorld(pt), map: minimapToWorld(pt.x, pt.y), mapAny: minimapToWorld(pt.x, pt.y, true) });
+bindMouse(canvas, {
+  move: pt => onMouseMove(pt, at(pt)),
+  down: pt => onMouseDown(pt, at(pt)),
+  up: onMouseUp,
+  pan: dragLook,          // botão direito arrastado: move o mapa
+});
 newWorld();   // cenário de fundo do menu
 connect();
 initAuth();   // sessão existente → menu; senão → formulário de login

@@ -1,11 +1,28 @@
 // Regras e números ajustáveis do jogo.
-// Unidades do "mundo": 1000x560 px lógicos, 60 atualizações por segundo.
+// Unidades do "mundo": px lógicos, 60 atualizações por segundo. A tela mostra 1000x560 do mundo por vez.
 
-export const W = 1000, H = 560;
+export const SCREEN_W = 1000, SCREEN_H = 560;
 export const FPS = 60;
 
-// física dos tiros
-export const GRAVITY = 0.25, VMAX = 17, WIND_K = 0.0045, SUB = 6;
+// tamanho do mapa da partida atual (cada mapa tem o seu; só newWorld muda, via setWorldSize)
+export let W = 1000, H = 560;
+export function setWorldSize(w, h) { W = w; H = h; }
+
+/* física dos tiros (VMAX = velocidade com força 100; WIND_K = empurrão do vento por ponto)
+   Ajustados juntos para valer a fórmula da força cheia, na convenção dos jogos do gênero:
+     força 95  →  ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ HEIGHT_DIV
+   (distância e desnível na régua; desnível positivo = alvo mais baixo)
+   "vento a favor" = vento no sentido para onde o jogador está virado (contra = negativo).
+   Ex.: distância 13, vento a favor 3 → 90 − 13 + 6 = 83°, força 95 (cai a ~1 px do alvo em chão plano).
+   Distância 5 a 14, vento −6 a 6: erro mediano ~25 px (o raio de dano do tiro normal é 40).
+   Ilhas ou morros no caminho do arco ainda pedem ajuste fino do jogador, como em todo jogo do gênero.
+   Mudou GRAVITY, VMAX, WIND_K, FULL_POWER ou RULER.unit? Refaça o ajuste, senão a fórmula deixa de valer. */
+export const GRAVITY = 0.25, VMAX = 28.45, WIND_K = 0.0084, SUB = 6;
+export const FULL_POWER = 95;   // força da fórmula "full"
+export const WIND_MULT = 2;     // graus por ponto de vento na fórmula
+export const HEIGHT_DIV = 50;   // correção de desnível da fórmula (ajustada por simulação junto com a física acima)
+export const POWER_HOLD = 24;   // frames em que a barra para no FULL_POWER ao subir (dá para soltar no 95 certinho)
+export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inteiro: cada número da barra é alcançável)
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada
@@ -15,8 +32,24 @@ export const REPO_TIME = 120;    // frames (2 s) para se reposicionar após atir
 // suprimentos: caem na rodada DROP_FROM e depois a cada DROP_EVERY rodadas (+1 munição de uma arma equipada)
 export const DROP_FROM = 8, DROP_EVERY = 3;
 
-// mar e morte súbita: a partir de SUDDEN_FROM o mar sobe SEA_RISE px por rodada
-export const SEA_Y0 = 462, SUDDEN_FROM = 16, SEA_RISE = 14, SEA_MIN = 140, SEA_SPEED = 0.3;
+// mar e morte súbita: o mar começa SEA_DEPTH px acima do fundo do mapa;
+// a partir de SUDDEN_FROM ele sobe SEA_RISE px por rodada, até no máximo SEA_RISE_MAX px
+export const SEA_DEPTH = 98, SUDDEN_FROM = 16, SEA_RISE = 14, SEA_RISE_MAX = 322, SEA_SPEED = 0.3;
+
+/* ================= mapas =================
+   Cada partida sorteia um mapa com a semente da partida (no online os dois veem o mesmo).
+   w x h = tamanho do mundo em px; o formato de cada um fica em model/maps.js. */
+export const MAPS = [
+  { id: 'hills',       name: 'Colinas Douradas', w: 1800, h: 760 },
+  { id: 'archipelago', name: 'Arquipélago',      w: 2200, h: 780 },
+  { id: 'canyon',      name: 'Desfiladeiro',     w: 1700, h: 860 },
+  { id: 'peak',        name: 'Pico Central',     w: 2000, h: 840 },
+  { id: 'skies',       name: 'Ilhas do Céu',     w: 2000, h: 860 },
+];
+
+// réguas de distância: 1 unidade = RULER.unit px (10 unidades = uma tela de largura)
+// marks = marcas no mini mapa (1 a 10); screenMarks = marcas na régua da tela, que anda com o mapa
+export const RULER = { unit: 100, marks: 10, screenMarks: 20 };
 
 // queda e empurrão
 export const FALL_SAFE = 7, FALL_DMG = 6;  // acima desta velocidade de impacto, FALL_DMG de dano por unidade

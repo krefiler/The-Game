@@ -1,6 +1,6 @@
 import { on } from '../core/events.js';
 import { solidAt, iceAt } from '../model/terrain.js';
-import { BW, BH, bc, bay, hash } from './pixels.js';
+import { BW, BH, VW, VH, bc, bay, hash } from './pixels.js';
 import { TC } from './palette.js';
 
 // Textura do terreno: pintada pixel a pixel a partir do mapa do model; só a região de cada cratera é repintada.
@@ -61,6 +61,7 @@ function paintTerrain(x0, y0, x1, y1) {
 }
 
 on('terrain:reset', () => {
+  if (tex.width !== BW || tex.height !== BH) { tex.width = BW; tex.height = BH; }   // mapa de outro tamanho
   burnt = new Uint8Array(BW * BH);
   tctx.clearRect(0, 0, BW, BH);
   paintTerrain(0, 0, BW - 1, BH - 1);
@@ -92,4 +93,8 @@ on('terrain:scorch', ({ x, y }) => {
   paintTerrain(bx - 5, by - 4, bx + 5, by + 6);
 });
 
-export function drawTerrain() { bc.drawImage(tex, 0, 0); }
+// desenha só o pedaço que a câmera vê (ox, oy = canto da câmera no buffer)
+export function drawTerrain(ox, oy) {
+  const w = Math.min(VW, BW - ox), h = Math.min(VH, BH - oy);
+  if (w > 0 && h > 0) bc.drawImage(tex, ox, oy, w, h, ox, oy, w, h);
+}

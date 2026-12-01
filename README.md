@@ -11,6 +11,33 @@ python3 server.py          # porta 8000 (ou: python3 server.py 9000)
 Abra `http://127.0.0.1:8000/` e crie uma conta (cada conta guarda seu nível e seu arsenal no servidor, em `data/contas.db`). Em outras máquinas da mesma rede, use o IP que o servidor mostra ao iniciar.
 O jogo usa módulos JavaScript, então precisa ser aberto pelo servidor (abrir o `index.html` direto do disco não funciona).
 
+## Mirar com a força 95 (fórmula "full")
+
+Com a força em **95** (ao subir, a barra para um instante no 95, marcado em amarelo, e pisca `95!`):
+
+```
+ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ 50
+```
+
+- **distância**: lida na régua (mini mapa ou régua da tela; o mini mapa mostra `ALVO 7,4`). 1 unidade = 100 px, 10 = uma tela.
+- **vento a favor**: o número do vento, positivo se sopra para onde você está virado e negativo se for contra. O painel do vento já mostra quanto isso vale em graus (`a favor +3 · +6°`).
+- **desnível**: altura do alvo em unidades da régua, positivo com o alvo **abaixo** e negativo acima (o mini mapa mostra `alvo 1,2 abaixo`). Só pesa em tiros longos com desnível grande.
+- Exemplo: distância 13, vento a favor 3, mesma altura → 90 − 13 + 6 = **83°**, força 95.
+- Em chão plano o erro fica em ~25 px. Ilhas ou morros no caminho do arco pedem ajuste fino.
+- `GRAVITY`, `VMAX`, `WIND_K`, `FULL_POWER`, `WIND_MULT`, `HEIGHT_DIV` e `RULER.unit` (em `config.js`) foram calibrados juntos para isso: mudou um, refaça a calibração.
+
+## Mirar com ângulo fixo (tabela de força)
+
+Aperte **T** na partida: a tabela mostra, para as distâncias 1 a 20 e os ângulos 20°, 45° e 65°, a força que acerta sem vento (número grande) e quanto somar por ponto de vento a favor (número pequeno, já com sinal). Cada ângulo tem um **fator** de desnível no cabeçalho.
+
+```
+linha = distância − fator × desnível
+força = tabela(linha) + ajuste × vento a favor
+ex.: dist 10, 45° (fator 0,75), alvo 2 abaixo, a favor 3 → linha ≈ 9 → 52 − 0,9 × 3 = força 49
+```
+
+A barra de força é numerada de 0 a 100, sobe de 1 em 1 (cada número é alcançável) e marca a força do último tiro. A tabela e os fatores são calculados pelo jogo com a mesma física dos tiros (`model/aimTable.js`), então continuam certos se a física mudar.
+
 ## Estrutura (MVC)
 
 ```
@@ -28,6 +55,8 @@ public/
     model/                regras e estado — não desenha, não lê teclado, não usa rede
       state.js            estado da partida, da sessão online e da interface
       terrain.js          mapa destrutível
+      maps.js             mapas sorteados a cada partida (formatos e ponto de nascimento)
+      aimTable.js         tabela de força por distância e ângulo (tecla T), calculada com a física dos tiros
       players.js          física, movimento, dano e queda
       weapons.js          tiros, armas especiais, explosões e empurrão
       crates.js           suprimentos
@@ -45,6 +74,8 @@ public/
       hud.js              HUD, menus e instruções
       screen.js           texto e painéis da interface
       layout.js           posições dos botões e slots clicáveis
+      camera.js           câmera que segue o tiro e o jogador (botão direito arrastado, W A S D ou clique no mini mapa movem a vista)
+      minimap.js          mini mapa com régua de 1 a 10 e régua na tela que anda com o mapa
       sprites.js, palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
@@ -71,6 +102,7 @@ public/
 | criar uma arma nova | `config.js` (`WEAPONS` e `SHOT`), `model/weapons.js` (comportamento), `view/entities.js` (visual do tiro), `view/hud.js` (ícone em `weaponIcon`) |
 | mudar elementos e combinações | `config.js` (`STATUS`, `COMBOS`, `MAP_FX`) e `model/elements.js` |
 | mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
+| criar ou ajustar mapas | `config.js` (`MAPS`: nome e tamanho) e `model/maps.js` (formato e onde cada time nasce) |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
 | mudar controles | `controller/game.js` (teclado e mouse), `view/layout.js` (onde ficam os clicáveis) |
@@ -82,5 +114,5 @@ public/
 No console do navegador existe `jogo`:
 
 - `jogo.game` mostra o estado da partida
-- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos
+- `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos (3º argumento opcional força o mapa: `hills`, `archipelago`, `canyon`, `peak`, `skies`)
 - `jogo.setXp(5000)` muda o XP nesta aba (5000 = nível 12, tudo liberado), sem salvar na conta

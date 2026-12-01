@@ -1,4 +1,4 @@
-import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, SEA_Y0, MAX_LEVEL } from '../config.js';
+import { WEAPONS, WEAPON_IDS, MAX_EQUIP, LEVELS, MAX_LEVEL, FULL_POWER, WIND_MULT, HEIGHT_DIV } from '../config.js';
 import { game, session, ui, current, isOnline } from '../model/state.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
@@ -6,6 +6,8 @@ import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
 import { LOADOUT, HUD_SLOT } from './layout.js';
+import { drawMinimap, drawScreenRuler } from './minimap.js';
+import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -64,15 +66,19 @@ function drawHud(p) {
     for (const [k, label, c] of st) { const s = label + ' ' + p.status[k]; txt(s, x, 78, 12, c); x += s.length * 9 + 14; }
   }
 
-  const sudden = game.seaTarget < SEA_Y0;
+  const sudden = game.seaTarget < game.seaY0;
   panel(756, 10, 138, 48, sudden ? UI.teal : UI.gold);
   txt('RODADA ' + game.turnNo, 825, 34, 16, sudden ? UI.teal : UI.text, 'center');
 
-  panel(380, 10, 240, 62);
+  panel(380, 10, 240, 76);
   txt('VENTO ' + Math.abs(game.wind), 500, 30, 16, UI.text, 'center');
   if (game.wind) {
     const n = Math.abs(game.wind), d = Math.sign(game.wind), start = 500 - (n * 10) / 2;
-    for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 54, d, i / n > .6 ? '#ffffff' : UI.teal);
+    for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 52, d, i / n > .6 ? '#ffffff' : UI.teal);
+    // em relação a quem joga: a favor (+) ou contra (−) — é o número que entra na fórmula da força cheia
+    const along = game.wind * (p.dir || 1);
+    // e quanto isso vale em graus na fórmula da força 95 (× WIND_MULT)
+    txt((along > 0 ? 'a favor +' : 'contra −') + n + '  ·  ' + (along > 0 ? '+' : '−') + n * WIND_MULT + '°', 500, 70, 10, along > 0 ? UI.green : UI.pink, 'center');
   } else txt('—', 500, 52, 16, UI.teal, 'center');
 
   const low = game.timer < 6;
@@ -85,19 +91,7 @@ function drawHud(p) {
   txt('ÂNG ' + Math.round(p.angle) + '°', 26, by + 20, 16, UI.text);
   for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
 
-  panel(160, by, 312, 56, p.status.shock ? UI.yellow : UI.gold);
-  txt('FORÇA', 174, by + 28, 16, UI.text);
-  const shown = ph === 'charging' ? game.power : 0, segs = Math.round(shown / 5);
-  const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
-  for (let i = 0; i < 20; i++) {
-    ctx.fillStyle = UI.ink; ctx.fillRect(252 + i * 10, by + 18, 10, 20);
-    ctx.fillStyle = i < segs ? COL[Math.min(5, Math.floor(i / 20 * 6))] : UI.empty; ctx.fillRect(254 + i * 10, by + 20, 6, 16);
-    if (i < segs) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(254 + i * 10, by + 20, 6, 4); }
-  }
-  if (p.lastPower != null) { // marca da força do último tiro
-    const mx = Math.round((254 + p.lastPower / 100 * 200) / 2) * 2;
-    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 6, by + 6, 12, 8); ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 4, by + 8, 8, 2); ctx.fillRect(mx - 2, by + 10, 4, 2);
-  }
+  drawPowerBar(p, ph === 'charging' ? game.power : 0, by);
 
   const locked = !!p.status.shock;   // eletrificado: sem armas especiais
   for (let i = 0; i < MAX_EQUIP; i++) {
@@ -105,12 +99,84 @@ function drawHud(p) {
     const sel = id && game.item === id, has = id && p.items[id] > 0 && !locked;
     panel(x, by, w, 56, sel ? UI.teal : UI.gold);
     if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, w - 8, 48); }
-    txt(String(i + 1), x + 14, by + 17, 14, UI.gold, 'center');
+    txt(String(i + 1), x + 12, by + 17, 12, UI.gold, 'center');
     if (!id) { txt('vazio', x + w / 2, by + 30, 12, UI.dim, 'center'); continue; }
-    weaponIcon(id, x + 42, by + 30, !has);
-    txt(WEAPONS[id].name.replace('Tiro ', ''), x + 64, by + 22, 12, has ? UI.text : UI.dim);
-    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 64, by + 40, 14, has ? UI.text : UI.dim);
+    weaponIcon(id, x + 36, by + 30, !has);
+    const nm = WEAPONS[id].name.replace('Tiro ', '');   // nomes longos (Fragmentação, Teletransporte) em fonte menor
+    txt(nm, x + 58, by + 22, nm.length > 8 ? 9 : 12, has ? UI.text : UI.dim);
+    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
   }
+}
+
+/* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
+   e a marca amarela da força do último tiro, para repetir ou corrigir a força com precisão. */
+const BAR = { x: 184, w: 300 };   // 3 px por ponto de força
+function drawPowerBar(p, shown, by) {
+  panel(160, by, 344, 56, p.status.shock ? UI.yellow : UI.gold);
+  const x0 = BAR.x, k = BAR.w / 100, top = by + 20, h = 12;
+  // rótulo e valor: na força da fórmula (95) a barra para um instante e o rótulo pisca (hora de soltar)
+  if (shown === FULL_POWER && game.powerHold > 0) txt(FULL_POWER + '!', x0 - 4, by + 12, 12, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
+  else txt('FORÇA', x0 - 4, by + 12, 12, UI.text);
+  if (shown > 0) txt(String(Math.round(shown)), x0 + BAR.w + 4, by + 12, 14, UI.yellow, 'right');
+  else if (p.lastPower != null) txt('último ' + Math.round(p.lastPower), x0 + BAR.w + 4, by + 12, 10, UI.muted, 'right');
+  // trilho e preenchimento (amarelo → vermelho)
+  ctx.fillStyle = UI.ink; ctx.fillRect(x0 - 2, top - 2, BAR.w + 4, h + 4);
+  ctx.fillStyle = UI.empty; ctx.fillRect(x0, top, BAR.w, h);
+  const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
+  const fill = Math.round(shown * k);
+  for (let x = 0; x < fill; x += 3) { ctx.fillStyle = COL[Math.min(5, Math.floor(x / BAR.w * 6))]; ctx.fillRect(x0 + x, top, Math.min(3, fill - x), h); }
+  if (fill) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x0, top, fill, 3); }
+  // escala: marca a cada 5, número a cada 10
+  for (let v = 0; v <= 100; v += 5) {
+    const x = Math.round(x0 + v * k), big = v % 10 === 0;
+    ctx.fillStyle = UI.ink; ctx.fillRect(x - 1, top + h - (big ? 6 : 3), 2, big ? 6 : 3);
+    if (big) txt(String(v), x, by + 44, 8, v === 100 ? UI.yellow : UI.muted, 'center');
+  }
+  { // marca da força da fórmula (95): risco amarelo mais alto
+    const x = Math.round(x0 + FULL_POWER * k);
+    ctx.fillStyle = UI.ink; ctx.fillRect(x - 2, top - 3, 4, h + 6); ctx.fillStyle = UI.yellow; ctx.fillRect(x - 1, top - 2, 2, h + 4);
+  }
+  if (p.lastPower != null) { // marca da força do último tiro (triângulo sobre a barra)
+    const mx = Math.round(x0 + p.lastPower * k);
+    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 5, top - 8, 10, 4); ctx.fillRect(mx - 3, top - 4, 6, 2);
+    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 3, top - 7, 6, 2); ctx.fillRect(mx - 1, top - 5, 2, 2);
+  }
+}
+
+/* Tabela de força (tecla T): distâncias 1–10 à esquerda e 11–20 à direita; para cada ângulo fixo,
+   a força que acerta sem vento e, menor, quanto somar por ponto de vento a favor (já com sinal). */
+const fmt1 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
+function drawAimTable() {
+  const rows = aimTable();
+  panel(30, 16, 940, 528);
+  txt('TABELA DE FORÇA', 500, 44, 20, UI.gold, 'center');
+  const F = heightFactors();
+  txt('mire no ângulo da coluna · força = número grande + (número pequeno × vento a favor)', 500, 66, 10, UI.muted, 'center');
+  txt('desnível: use a linha  distância − (fator × desnível)   ·   desnível + = alvo abaixo, − = acima', 500, 82, 10, UI.muted, 'center');
+  for (let half = 0; half < 2; half++) {
+    const x0 = 60 + half * 460, y0 = 108;
+    txt('DIST', x0 + 20, y0, 12, UI.gold, 'center');
+    TABLE_ANGLES.forEach((a, i) => { txt(a + '°', x0 + 106 + i * 120, y0, 14, UI.gold, 'center'); txt('fator ' + String(F[i]).replace('.', ','), x0 + 150 + i * 120, y0 + 1, 8, UI.teal, 'center'); });
+    for (let r = 0; r < 10; r++) {
+      const d = half * 10 + r + 1, y = y0 + 30 + r * 36;
+      if (r % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 - 10, y - 16, 430, 32); }
+      txt(String(d), x0 + 20, y, 16, UI.teal, 'center');
+      rows[d - 1].forEach((c, i) => {
+        const cx = x0 + 120 + i * 120;
+        if (c.pow == null) { txt('—', cx, y, 14, UI.dim, 'center'); return; }
+        txt(String(Math.round(c.pow)), cx - 6, y, 16, UI.text, 'right');
+        if (c.wind != null) txt(fmt1(c.wind), cx, y + 1, 10, c.wind < 0 ? UI.green : UI.pink);
+      });
+    }
+  }
+  txt(exampleLine(rows, F) + '   ·   T ou Esc fecha', 500, 522, 10, UI.teal, 'center');
+}
+// exemplo com números da própria tabela: distância 10, 45°, alvo 2 abaixo, vento a favor 3
+function exampleLine(rows, F) {
+  const i = TABLE_ANGLES.indexOf(45), f = F[i], line = Math.round(10 - f * 2), c = rows[line - 1]?.[i];
+  if (!c || c.pow == null) return '';
+  const n = v => Math.abs(v).toFixed(1).replace('.', ',');
+  return `ex.: dist 10, 45°, alvo 2 abaixo, a favor 3 → linha 10 − ${n(f)}×2 ≈ ${line} → ${Math.round(c.pow)} ${c.wind < 0 ? '−' : '+'} ${n(c.wind)}×3 = força ${Math.round(c.pow + c.wind * 3)}`;
 }
 
 const HELP = [
@@ -123,8 +189,10 @@ const HELP = [
   { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1' },
   { s: 'combinações: gelo+fogo, fogo+gelo, gelo+raio, fogo+raio' },
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
-  { s: 'explosões empurram · quedas altas machucam' },
-  { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
+  { s: 'explosões empurram · quedas machucam · caixas na rodada 8 · mar sobe na 16' },
+  { s: 'botão direito arrastado, W A S D ou clique no mini mapa: mexer o mapa' },
+  { s: `força ${FULL_POWER}: ângulo = 90 − dist + ${WIND_MULT}×vento a favor + desnível×dist÷${HEIGHT_DIV}`, c: UI.yellow },
+  { s: 'T: tabela de força por distância (ângulo fixo)', c: UI.yellow },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
@@ -202,8 +270,14 @@ export function drawOverlay() {
   } else {
     const p = current();
     drawHud(p);
+    if (ph !== 'over') { drawScreenRuler(); drawMinimap(); }
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
-    if (ph === 'banner') { panel(280, 200, 440, 68); txt(isOnline() && game.cur === session.me ? 'Sua vez!' : 'Vez de ' + p.name, 500, 234, 24, TEAMS[p.team].main, 'center'); }
+    if (ph === 'banner') {
+      const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado
+      panel(280, 200, 440, first ? 96 : 68);
+      txt(isOnline() && game.cur === session.me ? 'Sua vez!' : 'Vez de ' + p.name, 500, 234, 24, TEAMS[p.team].main, 'center');
+      if (first) txt('mapa: ' + game.map.name, 500, 268, 14, UI.gold, 'center');
+    }
     if (fx.combo) { // nome grande da combinação
       const t = fx.combo.t, size = t < 8 ? 28 + t * 3 : 52;
       ctx.globalAlpha = t > 70 ? 1 - (t - 70) / 30 : 1;
@@ -219,5 +293,6 @@ export function drawOverlay() {
       centerPanel(L, 860, 38);
     }
   }
-  if (ui.showHelp) centerPanel(HELP, 900, 36);
+  if (ui.showHelp) centerPanel(HELP, 900, 32);
+  else if (ui.showTable) drawAimTable();
 }

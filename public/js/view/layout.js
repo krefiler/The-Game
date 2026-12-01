@@ -12,4 +12,5 @@ export const LOADOUT = {
 
 // HUD da partida: os 3 slots de arma da barra de baixo
 export const HUD_BAR_Y = 494;
-export const HUD_SLOT = i => ({ x: 480 + i * 170, y: HUD_BAR_Y, w: 166, h: 56 });
+// (a barra de força numerada ocupa 160..504; os slots vêm depois dela)
+export const HUD_SLOT = i => ({ x: 512 + i * 160, y: HUD_BAR_Y, w: 156, h: 56 });

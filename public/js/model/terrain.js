@@ -39,24 +39,31 @@ export function solidAt(x, y) {
   return solid[y * W + x] === 1;
 }
 
-// colinas onduladas + 2 ilhas flutuantes
-export function genTerrain(rng) {
+/* Montagem do mapa (usada por model/maps.js): zera o terreno no tamanho atual (W x H),
+   preenche o chão a partir de uma altura por coluna e acrescenta ilhas flutuantes.
+   No fim, finishTerrain avisa a view. */
+export function clearTerrain() {
   solid = new Uint8Array(W * H);
   ice = new Uint8Array(W * H);
-  const p1 = rng(0, 6.28), p2 = rng(0, 6.28), p3 = rng(0, 6.28);
-  for (let x = 0; x < W; x++) {
-    const h = H * 0.6 + Math.sin(x * 0.0063 + p1) * 70 + Math.sin(x * 0.017 + p2) * 28 + Math.sin(x * 0.045 + p3) * 7;
-    for (let y = Math.max(0, h | 0); y < H; y++) solid[y * W + x] = 1;
-  }
-  for (let i = 0; i < 2; i++) {
-    const cx = rng(330, 670), cy = rng(160, 250), rx = rng(50, 90), ry = rng(12, 18);
-    for (let y = Math.floor(cy - ry); y <= cy + ry; y++) for (let x = Math.floor(cx - rx); x <= cx + rx; x++) {
-      const dx = (x - cx) / rx, dy = (y - cy) / ry;
-      if (dx * dx + dy * dy <= 1 && x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1;
-    }
-  }
-  emit('terrain:reset');
 }
+
+// ground(x) = altura (y) da superfície na coluna x; o chão vai dela até o fundo do mapa
+export function fillGround(ground) {
+  for (let x = 0; x < W; x++)
+    for (let y = Math.max(0, ground(x) | 0); y < H; y++) solid[y * W + x] = 1;
+}
+
+// ilha flutuante: topo achatado e rocha afinando para baixo
+export function fillIsland(cx, cy, rx, ry) {
+  for (let y = Math.floor(cy - ry); y <= Math.ceil(cy + ry * 2); y++) {
+    const dy = y - cy;
+    const half = dy < 0 ? rx * Math.sqrt(Math.max(0, 1 - (dy / ry) ** 2)) : rx * Math.max(0, 1 - dy / (ry * 2)) ** 0.7;
+    for (let x = Math.floor(cx - half); x <= cx + half; x++)
+      if (x >= 0 && x < W && y >= 0 && y < H) solid[y * W + x] = 1;
+  }
+}
+
+export const finishTerrain = () => emit('terrain:reset');
 
 // abre um buraco circular
 export function carve(cx, cy, r) {

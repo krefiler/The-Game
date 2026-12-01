@@ -1,5 +1,6 @@
-import { FPS, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
+import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
 import { walk, airborne, moveStep, aimStep, canUseSpecials } from '../model/players.js';
@@ -21,14 +22,53 @@ let aimTarget = null;          // mira pelo mouse: {angle, dir} para onde o cano
 let mouseCharging = false;     // a força está sendo carregada com o botão do mouse
 let lastLoadouts = [[], []];   // para a revanche local
 
-on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); });
+on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); resetLook(); });
 on('turn:begin', () => { aimTarget = null; mouseCharging = false; });
 
-function startGame(mode, loadouts = lastLoadouts) {
+/* ---------- olhar o mapa (W A S D, botão direito arrastado, clique no mini mapa) ---------- */
+// move o centro da vista; volta ao automático quando a vez muda, ao atirar ou ao mexer o jogador
+const LOOK_SPEED = 14;
+let lookTurn = -1;
+function resetLook() { ui.look.on = false; }
+on('shot:launched', resetLook);
+
+// liga a vista livre a partir de onde a câmera automática mira (à frente do jogador da vez)
+function startLook() {
+  if (ui.look.on) return;
+  const p = current();
+  Object.assign(ui.look, { on: true, x: p ? p.x + p.dir * 180 : W / 2, y: p ? p.y - 60 : H / 2 });
+}
+// o centro fica dentro do mapa, para a vista não "acumular" além da borda
+function setLook(x, y) {
+  ui.look.x = clamp(x, SCREEN_W / 2, Math.max(SCREEN_W / 2, W - SCREEN_W / 2));
+  ui.look.y = clamp(y, SCREEN_H / 2, Math.max(SCREEN_H / 2, H - SCREEN_H / 2));
+}
+
+// arrastar com o botão direito move o mapa junto com o mouse (1 px da tela = 1 px do mundo)
+export function dragLook(dx, dy) {
+  if (!inMatch()) return;
+  startLook(); setLook(ui.look.x - dx, ui.look.y - dy);
+}
+// centraliza a vista num ponto do mundo (clique no mini mapa)
+function lookAt(x, y) {
+  if (!inMatch()) return;
+  startLook(); setLook(x, y);
+}
+
+function lookStep() {
+  if (game.turnNo !== lookTurn) { lookTurn = game.turnNo; resetLook(); }
+  const dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), dy = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
+  if (!dx && !dy) return;
+  startLook();
+  setLook(ui.look.x + dx * LOOK_SPEED, ui.look.y + dy * LOOK_SPEED);
+}
+
+// mapId força um mapa (só para testes pelo console); sem ele, cada partida sorteia o seu
+function startGame(mode, loadouts = lastLoadouts, mapId) {
   if (mode !== 'online' && isOnline()) leaveOnline();
   if (mode === 'cpu') loadouts = [loadouts[0], cpuLoadout(game.cpuLevel, CPU_WEAPONS)];
   lastLoadouts = loadouts;
-  startMatch(mode, undefined, loadouts, [profile.username]);   // jogador 1 usa o nome da conta
+  startMatch(mode, undefined, loadouts, [profile.username], mapId);   // jogador 1 usa o nome da conta
 }
 export { startGame };
 
@@ -82,8 +122,8 @@ function awardXp() {
 }
 
 /* ---------- partida ---------- */
-// instruções abertas pausam o jogo local (no online não dá para pausar o oponente)
-export const isPaused = () => ui.showHelp && !isOnline();
+// instruções ou tabela abertas pausam o jogo local (no online não dá para pausar o oponente)
+export const isPaused = () => (ui.showHelp || ui.showTable) && !isOnline();
 
 const humanTurn = () => current() && !current().cpu && !remoteTurn();
 const canCollect = () => !isOnline() || game.cur === session.me;
@@ -121,7 +161,12 @@ function humanStep(p) {
   } else if (game.phase === 'charging') {
     p.moving = false;
     turnToAimTarget(p);   // termina de girar até onde o jogador clicou
-    game.power += 1.2 * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
+    // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
+    // e volta. Eletrificado não para (oscila rápido).
+    if (game.powerHold > 0) { game.powerHold--; return; }
+    const before = game.power;
+    game.power += POWER_SPEED * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
+    if (game.powerDir > 0 && before < FULL_POWER && game.power >= FULL_POWER && !p.status.shock) { game.power = FULL_POWER; game.powerHold = POWER_HOLD; }
     if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
@@ -132,6 +177,7 @@ export function update() {
   frame++;
   refreshCursor();
   if (!inMatch()) return;
+  lookStep();
   stepWorld(canCollect());
   const p = current(), ph = game.phase;
 
@@ -174,6 +220,9 @@ export function onKeyDown(code) {
   if (game.phase === 'login') return;   // o formulário de login cuida do teclado
   if (code === 'Digit0' || code === 'Numpad0') { ui.showHelp = !ui.showHelp; return; }
   if (ui.showHelp) { if (code === 'Escape') ui.showHelp = false; return; }
+  // T: tabela de força (fecha com T ou Esc; enquanto aberta, as outras teclas não agem)
+  if (code === 'KeyT') { ui.showTable = !ui.showTable; return; }
+  if (ui.showTable) { if (code === 'Escape') ui.showTable = false; return; }
   const ph = game.phase;
 
   if (ph === 'menu') {
@@ -198,6 +247,7 @@ export function onKeyDown(code) {
   }
 
   if (!humanTurn()) return;
+  if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   if (code === 'Space' && ph === 'aim') startCharging();
   // teclas 1–3: armas equipadas
   const slot = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];
@@ -208,7 +258,7 @@ export function onKeyUp(code) {
   if (code === 'Space' && game.phase === 'charging' && humanTurn() && !mouseCharging) fire(current(), game.power);
 }
 
-function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
+function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; game.powerHold = 0; }
 
 // seleciona a arma do slot (de novo = volta ao tiro normal); eletrificado não usa armas especiais
 function selectSlot(slot) {
@@ -217,14 +267,20 @@ function selectSlot(slot) {
   game.item = game.item === id ? null : (p.items[id] > 0 ? id : game.item);
 }
 
-/* ---------- mouse ---------- */
+/* ---------- mouse ----------
+   pt = posição na tela (1000x560), para HUD e menus. at = { world, map }, montado pelo main.js com a câmera
+   e o mini mapa da view: world = o mesmo ponto no mapa (a mira usa este, porque a câmera anda);
+   map = ponto do mapa sob o mini mapa, se o mouse estiver sobre ele (clicar leva a vista até lá).
+   Botão esquerdo: mirar/carregar/atirar e clicar em slots. Botão direito arrastado: mover o mapa (dragLook). */
 const canAimNow = () => game.phase === 'aim' && humanTurn();
 const slotAt = pt => [0, 1, 2].find(i => inRect(pt, HUD_SLOT(i)));
 const cardAt = pt => WEAPON_IDS.findIndex((_, i) => inRect(pt, LOADOUT.card(i)));
+let mapDrag = false;   // botão esquerdo segurado sobre o mini mapa: a vista acompanha
 
 // cursor do mouse: mãozinha no que é clicável, mira na vez de atirar
-function cursorFor(pt) {
-  if (ui.showHelp) return 'pointer';
+function cursorFor(pt, at) {
+  if (ui.showHelp || ui.showTable) return 'pointer';
+  if (at?.map) return 'pointer';
   if (game.phase === 'loadout') {
     const i = cardAt(pt);
     return (i >= 0 && myUnlocked().includes(WEAPON_IDS[i])) || inRect(pt, LOADOUT.back) || inRect(pt, LOADOUT.ok) ? 'pointer' : 'default';
@@ -235,16 +291,20 @@ function cursorFor(pt) {
   return pt.y < HUD_BAR_Y ? 'crosshair' : 'default';
 }
 
-let lastPt = null;
-export function onMouseMove(pt) {
-  lastPt = pt;
-  ui.cursor = cursorFor(pt);
+let lastPt = null, lastAt = null;
+export function onMouseMove(pt, at = {}) {
+  lastPt = pt; lastAt = at;
+  ui.cursor = cursorFor(pt, at);
+  if (mapDrag) { const m = at.mapAny; if (m) lookAt(m.x, m.y); return; }
   if (game.phase === 'loadout') { const i = cardAt(pt); if (i >= 0) ui.loadout.cursor = i; return; }
-  if (canAimNow() && pt.y < HUD_BAR_Y) aimTarget = aimFrom(current(), pt);
+  if (at.map) return;   // sobre o mini mapa não mira
+  if (canAimNow() && pt.y < HUD_BAR_Y) aimTarget = aimFrom(current(), at.world || pt);
 }
 
-export function onMouseDown(pt) {
+export function onMouseDown(pt, at = {}) {
   if (ui.showHelp) { ui.showHelp = false; return; }
+  if (ui.showTable) { ui.showTable = false; return; }
+  if (at.map) { mapDrag = true; lookAt(at.map.x, at.map.y); return; }   // mini mapa: leva a vista até lá
   if (game.phase === 'loadout') {
     const i = cardAt(pt);
     if (i >= 0) { ui.loadout.cursor = i; toggleWeapon(i); }
@@ -257,14 +317,15 @@ export function onMouseDown(pt) {
   if (s != null) { selectSlot(s); return; }
   if (pt.y >= HUD_BAR_Y) return;
   // clicou no cenário: mira ali e começa a carregar a força; soltar o botão atira
-  aimTarget = aimFrom(current(), pt);
+  aimTarget = aimFrom(current(), at.world || pt);
   startCharging(); mouseCharging = true;
 }
 
 export function onMouseUp() {
+  mapDrag = false;
   if (mouseCharging && game.phase === 'charging' && humanTurn()) fire(current(), game.power);
   mouseCharging = false;
 }
 
 // o cursor muda sozinho quando a fase muda (ex.: começa a vez) sem o mouse se mexer
-export function refreshCursor() { if (lastPt) ui.cursor = cursorFor(lastPt); }
+export function refreshCursor() { if (lastPt) ui.cursor = cursorFor(lastPt, lastAt); }

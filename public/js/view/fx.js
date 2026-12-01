@@ -2,6 +2,7 @@ import { H, WEAPONS } from '../config.js';
 import { rnd } from '../core/math.js';
 import { on } from '../core/events.js';
 import { game } from '../model/state.js';
+import { surfaceY } from '../model/terrain.js';
 import { bc, rgb, fillCircle } from './pixels.js';
 import { TC, UI } from './palette.js';
 
@@ -19,7 +20,8 @@ const EL_COLORS = {
 // texto, cor e altura (cada elemento numa altura, para não se sobreporem)
 const STATUS_TEXT = { fire: ['Queimando!', '#ff9a46', 58], ice: ['Congelado!', '#9fe4ff', 74], shock: ['Eletrificado!', '#ffe46a', 90] };
 
-const text = (x, y, s, c) => texts.push({ x, y, s, c, t: 0 });
+// screen = posição na tela (não acompanha o mundo)
+const text = (x, y, s, c, screen = false) => texts.push({ x, y, s, c, t: 0, screen });
 function sparkle(x, y) {
   for (let i = 0; i < 16; i++) {
     const a = rnd(0, 6.28), v = rnd(.5, 2.5);
@@ -62,7 +64,7 @@ on('water:splash', ({ x, big }) => {
 on('player:hurt', ({ p, dmg, fall }) => text(p.x, p.y - 40, '-' + dmg, fall ? UI.pink : UI.yellow));
 on('player:killed', ({ p }) => text(p.x, Math.min(p.y, game.seaY - 40) - 30, 'K.O.', '#ff7a8a'));
 on('player:teleported', ({ from, to }) => { sparkle(from.x, from.y - 9); sparkle(to.x, to.y - 9); text(to.x, to.y - 44, 'Teleporte!', UI.teal); });
-on('crate:dropped', ({ x }) => text(x, 90, 'Suprimentos!', UI.green));
+on('crate:dropped', ({ x }) => text(x, Math.max(60, surfaceY(x) - 120), 'Suprimentos!', UI.green));
 on('crate:collected', ({ p, weapon }) => text(p.x, p.y - 44, weapon ? '+1 ' + WEAPONS[weapon].name : 'caixa vazia', UI.green));
 on('status:applied', ({ p, el }) => { const st = STATUS_TEXT[el]; if (st) text(p.x, p.y - st[2], st[0], st[1]); });
 on('status:burnTick', ({ p }) => { for (let i = 0; i < 10; i++) parts.push({ x: p.x + rnd(-6, 6), y: p.y - rnd(0, 18), vx: rnd(-.4, .4), vy: rnd(-1.6, -.6), life: 0, max: rnd(18, 30), c: EL_COLORS.fire[i % 3], g: 0 }); });
@@ -83,7 +85,7 @@ function bolt(x, y, ang, len) {
     parts.push({ x: px, y: py, vx: 0, vy: 0, life: 0, max: rnd(6, 12), c: i % 2 ? [255, 255, 230] : [255, 236, 110], g: 0 });
   }
 }
-on('sea:rising', ({ first }) => text(500, 150, first ? 'MORTE SÚBITA: o mar vai subir!' : 'O mar subiu!', UI.teal));
+on('sea:rising', ({ first }) => text(500, 150, first ? 'MORTE SÚBITA: o mar vai subir!' : 'O mar subiu!', UI.teal, true));
 on('turn:timeout', ({ p }) => text(p.x, p.y - 44, 'Tempo!', '#c8d4f0'));
 
 export function updateFx() {
@@ -131,10 +133,12 @@ export function drawEffectGlow() {
 }
 
 // textos flutuantes (na tela, com a função de texto do HUD)
-export function drawTexts(txt, ctx) {
+// ox, oy = canto da câmera no mundo (textos de tela ignoram)
+export function drawTexts(txt, ctx, ox = 0, oy = 0) {
   for (const t of texts) {
+    const dx = t.screen ? 0 : ox, dy = t.screen ? 0 : oy;
     ctx.globalAlpha = 1 - Math.max(0, t.t - 40) / 30;
-    txt(t.s, Math.round(t.x / 2) * 2, Math.round((t.y - t.t * 0.5) / 2) * 2, 24, t.c, 'center');
+    txt(t.s, Math.round((t.x - dx) / 2) * 2, Math.round((t.y - dy - t.t * 0.5) / 2) * 2, 24, t.c, 'center');
     ctx.globalAlpha = 1;
   }
 }

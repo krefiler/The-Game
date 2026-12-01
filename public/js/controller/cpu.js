@@ -1,4 +1,4 @@
-import { STATUS } from '../config.js';
+import { STATUS, POWER_SPEED } from '../config.js';
 import { game } from '../model/state.js';
 import { planShot } from '../model/ai.js';
 import { fire } from '../model/weapons.js';
@@ -27,7 +27,7 @@ export function cpuStep(p) {
     return;
   }
   if (game.phase === 'charging') {
-    game.power += 1.2 * (p.status.shock ? STATUS.shockCharge : 1);
+    game.power += POWER_SPEED * (p.status.shock ? STATUS.shockCharge : 1);
     // normal: solta na força exata; eletrificada: passa do ponto (erra um pouco)
     if (game.power >= plan.pw) { game.power = p.status.shock ? Math.min(100, game.power) : plan.pw; plan = null; fire(p, game.power); }
   }

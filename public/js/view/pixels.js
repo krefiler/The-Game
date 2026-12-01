@@ -1,9 +1,17 @@
-// Buffer de pixel art: o mundo é desenhado em 500x280 e ampliado 2x na tela.
-export const BW = 500, BH = 280;
+// Buffer de pixel art: o mundo inteiro é desenhado na metade da resolução (BW x BH = W/2 x H/2)
+// e a câmera recorta dele um pedaço VW x VH, ampliado 2x na tela.
+export const VW = 500, VH = 280;
+export let BW = VW, BH = VH;
 
 export const buf = document.createElement('canvas');
 buf.width = BW; buf.height = BH;
 export const bc = buf.getContext('2d');
+
+// muda o tamanho do buffer para o mapa novo (w, h em px do mundo)
+export function resizeBuffer(w, h) {
+  BW = Math.ceil(w / 2); BH = Math.ceil(h / 2);
+  if (buf.width !== BW || buf.height !== BH) { buf.width = BW; buf.height = BH; }
+}
 
 // relógio das animações (avança 60x por segundo junto com o jogo)
 export const clock = { t: 0 };

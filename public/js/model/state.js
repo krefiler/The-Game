@@ -1,5 +1,3 @@
-import { SEA_Y0 } from '../config.js';
-
 // Estado da partida (só dados). As regras que mudam este estado ficam nos outros módulos do model.
 export const game = {
   mode: 'cpu',      // 'cpu' | '2p' | 'online'
@@ -8,18 +6,21 @@ export const game = {
   phase: 'menu',
   seed: 1,
   rng: null,        // gerador com semente da partida atual
+  map: null,        // mapa sorteado ({id, name, w, h} de config.MAPS)
+  spawn: null,      // faixas de nascimento de cada time (0 a 1 da largura)
   players: [],
   cur: 0,           // índice do jogador da vez
   turnNo: 0,        // rodada atual (1 = primeira)
   wind: 0,
   timer: 0,         // segundos restantes da rodada
   power: 0, powerDir: 1,
+  powerHold: 0,     // frames que a força ainda fica parada no 100
   item: null,       // id da arma escolhida para o próximo tiro (null = tiro normal)
   bannerT: 0, settleT: 0, repoT: 0,
   projectiles: [], pending: [], crates: [],
   flames: [],       // chamas deixadas pelo fogo na grama
   icePlatforms: [], // plataformas de gelo no mar
-  seaY: SEA_Y0, seaTarget: SEA_Y0,
+  seaY0: 0, seaY: 0, seaTarget: 0,   // mar inicial do mapa, altura atual e alvo (morte súbita)
   winner: null,
   cpuLevel: 1,
   stats: [],        // por jogador: {dmg, seaKO, combos} — base do XP
@@ -36,12 +37,14 @@ export const session = {
 // Estado da interface (lido pela view, alterado pelos controllers)
 export const ui = {
   showHelp: false,
+  showTable: false, // tabela de força por distância (tecla T)
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
   loadout: null,    // tela de equipamento: {who, cursor, picks, next}
   xpResult: null,   // resumo de XP do fim da partida
   user: null,       // nome da conta logada
   profile: null,    // {xp, level, into, need} do usuário logado
   cursor: 'default',// cursor do mouse sobre o canvas ('pointer' no clicável, 'crosshair' para mirar)
+  look: { on: false, x: 0, y: 0 }, // vista livre (W A S D / botão direito): centro pedido pelo jogador; on = false → câmera automática
 };
 
 export const current = () => game.players[game.cur];

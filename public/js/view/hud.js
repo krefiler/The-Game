@@ -205,10 +205,9 @@ const BAR = { x: 184, w: 300 };   // 3 px por ponto de força
 function drawPowerBar(p, shown, by) {
   panel(160, by, 344, 56, p.status.shock ? UI.yellow : UI.gold);
   const x0 = BAR.x, k = BAR.w / 100, top = by + 20, h = 12;
-  // rótulo e valor: na força da fórmula (95) a barra para um instante e o rótulo pisca (hora de soltar)
-  const blink = Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red;   // parada no 95 ou no 100: hora de soltar
-  if (shown === FULL_POWER && game.powerHold > 0) txt(FULL_POWER + '!', x0 - 4, by + 12, 12, blink);
-  else if (shown >= 100 && game.powerHold > 0) txt('MÁX!', x0 - 4, by + 12, 12, blink);
+  // rótulo: pisca MÁX! no 100 (a barra fica no 100 enquanto segurar)
+  const blink = Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red;
+  if (Math.round(shown) >= 100) txt('MÁX!', x0 - 4, by + 12, 12, blink);
   else txt('FORÇA', x0 - 4, by + 12, 12, UI.text);
   if (shown > 0) txt(String(Math.round(shown)), x0 + BAR.w + 4, by + 12, 14, UI.yellow, 'right');
   else if (p.lastPower != null) txt('último ' + Math.round(p.lastPower), x0 + BAR.w + 4, by + 12, 10, UI.muted, 'right');
@@ -224,10 +223,6 @@ function drawPowerBar(p, shown, by) {
     const x = Math.round(x0 + v * k), big = v % 10 === 0;
     ctx.fillStyle = UI.ink; ctx.fillRect(x - 1, top + h - (big ? 6 : 3), 2, big ? 6 : 3);
     if (big) txt(String(v), x, by + 44, 8, v === 100 ? UI.yellow : UI.muted, 'center');
-  }
-  { // marca da força da fórmula (95): risco amarelo mais alto
-    const x = Math.round(x0 + FULL_POWER * k);
-    ctx.fillStyle = UI.ink; ctx.fillRect(x - 2, top - 3, 4, h + 6); ctx.fillStyle = UI.yellow; ctx.fillRect(x - 1, top - 2, 2, h + 4);
   }
   if (p.lastPower != null) { // marca da força do último tiro: risco na barra e triângulo logo abaixo dela
     const mx = Math.round(x0 + p.lastPower * k), b = top + h;

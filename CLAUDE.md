@@ -51,8 +51,13 @@ public/js/
     minimap.js            mini mapa + régua 1 a 10 + régua na tela (anda com o mapa) + distância até o alvo; minimapToWorld para cliques
     layout.js             posições dos elementos clicáveis (usadas pela view e pelo mouse)
     loginView.js          formulário de login (HTML em index.html, por cima do canvas)
-    character.js          personagem em camadas (corpo 20x26 + pernas com passada, cabelo, armadura, capa, asas), contorno automático, aura
-    background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js (lápide), palette.js
+    sprites.js            heróis arqueiros (folhas em public/img/herois) e lápide
+    background.js         cenário de fundo sorteado pela semente, camadas em parallax (imagens em public/img/cenarios)
+    scenes.js             GERADO por tools/importar_cenarios.py: lista de cenários e cor do chão de cada um
+    terrainView.js        textura do terreno; a grama e a tinta da terra seguem o cenário
+    sea.js, entities.js, fx.js, hud.js, screen.js, palette.js
+tools/importar_cenarios.py  importa os pacotes de fundo (montanhas/, naatureza/, nuvens/) para public/img/cenarios
+backup/cenario-original/    visual antigo de céu/terreno desenhado no código (não é carregado; ver LEIA-ME)
   controller/
     game.js               fases da rodada, menus, tela de equipamento, XP no fim, controle humano
     input.js              teclado (keys)
@@ -71,9 +76,9 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 ### Coordenadas e unidades
 
 - O tamanho do mundo muda a cada mapa (`W`, `H` em `config.js` são `let`, mudados só por `setWorldSize` dentro de `newWorld`). A tela mostra 1000x560 (`SCREEN_W`, `SCREEN_H`).
-- O mundo inteiro é desenhado num buffer de pixel art de W/2 x H/2 (`bc`); a câmera (`view/camera.js`) recorta 500x280 dele e amplia 2x. O céu de fundo tem o tamanho da vista e é desenhado no canto da câmera. O HUD é desenhado direto no canvas 1000x560 (`ctx`).
+- O mundo inteiro é desenhado num buffer de pixel art de W/2 x H/2 (`bc`); a câmera (`view/camera.js`) recorta 500x280 dele e amplia 2x. O cenário de fundo fica preso à tela e é desenhado no canto da câmera, com cada camada andando numa velocidade (parallax). O HUD é desenhado direto no canvas 1000x560 (`ctx`).
 - Mapas: cada partida sorteia um de `MAPS` com `game.rng` (no online sai igual nas duas máquinas). O mar começa `SEA_DEPTH` px acima do fundo (`game.seaY0`). Régua: 1 unidade = `RULER.unit` = 100 px; 10 = uma tela.
-- No mundo, o `y` cresce para baixo. `p.y` é a altura dos **pés** do jogador, e o centro do corpo fica em `p.y - 9`.
+- No mundo, o `y` cresce para baixo. `p.y` é a altura dos **pés** do jogador, e o centro do corpo fica em `p.y - BODY_Y`.
 - Tudo anda em passos fixos de 1/60 s. Durações curtas são contadas em frames (por exemplo `REPO_TIME = 120` equivale a 2 s); durações de debuff, em turnos.
 
 ## Fases (`game.phase`)
@@ -109,11 +114,11 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Progressão:** níveis de 1 a 12. Do nível 1 para o 2 são 150 XP, e cada nível seguinte pede +50. O XP vem de jogar, dano (até 50), vitória, inimigo no mar e combinações (`XP`).
   - Só conta nos modos contra CPU (jogador 1) e online (você); no 2 jogadores local não conta.
   - Fica salvo na **conta** do usuário, no servidor (ver "Contas e login").
-- **Personagem:** visual em `LOOK` (config.js), com as categorias pele, cabelo, cor do cabelo, armadura, capa, asas, aura e rastro. Cada opção tem o nível que a libera; os níveis 3, 6, 9 e 11 só liberam visual.
+- **Personagem:** visual em `LOOK` (config.js), com as categorias herói (Gata, Capuz, Gota), armadura, aura e rastro. Cada opção tem o nível que a libera. Com a saída do boneco desenhado, os níveis 6, 9 e 11 não liberam nada, e o 3 só libera a armadura de couro.
   - O personagem é editado na tela própria **Personagem** (menu → 4, salva na conta) ou na aba Personagem da preparação da partida (Tab ou clique).
   - Editor (`lookKey`/`cycleLook` em `controller/game.js`): `look` é o que está vestido (só peças liberadas; é o que se salva), e `browse` é a opção mostrada em cada categoria.
-  - Peças bloqueadas aparecem na prévia do boneco (selo "SÓ PRÉVIA", cadeado e nível na linha), mas não são salvas. O servidor também confere.
-  - A cor do time aparece na barra de vida, na seta acima da cabeça e na capa.
+  - Peças bloqueadas aparecem na prévia do herói (selo "SÓ PRÉVIA", cadeado e nível na linha), mas não são salvas. O servidor também confere.
+  - A cor do time aparece na barra de vida, na seta acima da cabeça e na pena da flecha.
   - O jogador 2 do modo local escolhe arsenal e visual com as liberações da conta, mas nada dele é salvo.
 - **Armaduras** (só elas dão bônus, uma por vez):
   - Couro: +5 de vida
@@ -170,10 +175,27 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 ## Visual
 
-- Pixel art inspirado em **Sea of Stars**: pôr do sol dourado, mar turquesa, céu índigo estrelado, painéis azul-noite com moldura dourada e cantos com gema turquesa.
-- Tudo é desenhado no código: sem imagens e sem sprites ou personagens do jogo original.
-- **Personagens:** montados em camadas (`view/character.js`), num corpo de 20x26 com contorno automático e passada de corrida em 2 quadros.
-  - Estilo baseado em referências de heróis de RPG em pixel art que o usuário enviou: cabelo volumoso com brilho, jaqueta aberta sobre a camisa, cachecol na cor do time, calça clara e botas com brilho. São desenhos originais; não copie personagens de outros jogos.
+- Interface em pixel art inspirada em **Sea of Stars**: painéis azul-noite com moldura dourada e cantos com gema turquesa, mar turquesa.
+- HUD, mar, terreno e efeitos são desenhados no código, sem nada do jogo original. As imagens são só os heróis arqueiros e os cenários de fundo (abaixo), todos de pacotes gratuitos da Craftpix.
+- **Cenários de fundo** (`view/background.js`): 23 cenários (montanhas, natureza e céus com nuvens), cada um com 2 a 8 camadas de 576x324 em `public/img/cenarios/<id>/` (1 = céu).
+  - Cada mapa sorteia um cenário com a semente (`seed ^ 0x5bd1e995`), então no online sai igual nas duas máquinas. É só visual e não afeta regras.
+  - As camadas ficam presas à tela e andam com a câmera em velocidades diferentes: o céu fica parado e a da frente anda metade. Também se repetem na horizontal. Na vertical, o topo do cenário aparece com a câmera no alto do mapa, e a base com ela embaixo.
+  - Nos cenários só de céu (`kind: 'sky'`), as nuvens andam com o vento.
+  - **Harmonia com o cenário:** cada cenário guarda `light` (média do céu) e `shade` (sombra das camadas da frente) em `scenes.js`.
+    - Heróis: as folhas são recoloridas uma vez por cenário (`litSheet` em `view/sprites.js`). O contorno vira a sombra do cenário, quase preta, e as outras cores recebem 14% da luz.
+    - Fundo: leva uma névoa na cor do céu (20% com chão, 10% só céu), para recuar atrás de heróis e terreno.
+    - Terreno: a grama vira a cor do chão do cenário (`ground`: grama, neve, rocha). A terra é tingida pela sombra e por um pouco da luz, e a sombra sob as saliências usa a mesma cor do contorno dos heróis. Nos cenários só de céu, a grama padrão recebe a luz.
+    - Sombra dos heróis no chão: na cor `shade`. A prévia do editor desenha o cenário atual atrás do herói.
+  - Para adicionar ou trocar cenários: coloque o pacote na raiz, ajuste `SCENES` em `tools/importar_cenarios.py` e rode `python3 tools/importar_cenarios.py`. Não edite `scenes.js` à mão. A falésia com mar (`nature_8`) ficou de fora, porque não emenda e briga com o mar do jogo.
+  - As pastas originais (`montanhas/`, `naatureza/`, `nuvens/`) ficam fora do git.
+  - O visual antigo (céu índigo com pôr do sol, falésias, nuvens e vaga-lumes desenhados no código) está em `backup/cenario-original/`, com instruções para voltar.
+- **Heróis** (categoria `hero` do `LOOK`): Gata, Capuz e Gota, arqueiros vindos de folhas de sprite. O boneco desenhado em camadas foi removido; ele está no histórico do git (`view/character.js` no commit `217e5ca`).
+  - Arqueiros: folhas em `public/img/herois/<1|2|3>/` (pacote gratuito da Craftpix, licença em `sprit arrow/license.txt`), carregadas e desenhadas por `view/sprites.js` (`drawHero`). Quadros de 42x42 virados para a direita, pés na linha 41.
+  - Poses (`heroPose` em `view/entities.js`): Idle, Walk, Hurt, Death (toca antes da lápide) e, na vez do jogador, o corpo Attack com o braço do arco por cima. A folha do braço sai do ângulo (`armFor`: `3` reto, `2` diagonal, `1` para cima). O quadro do braço é 0 mirando, 1–2 carregando a força e 3 ao soltar.
+  - O tiro normal é desenhado como flecha, com a pena na cor do time.
+  - A armadura dá o bônus mas não é desenhada. Aura e rastro aparecem.
+  - A pasta `sprit arrow/` guarda o pacote original e fica fora do git; o jogo usa só as cópias em `public/img/herois/`.
+- **Times e medidas:**
   - Times: Sol (dourado) e Lua (lavanda). Cada time atira na sua cor.
   - Medidas do corpo a partir dos pés, em `config.js`: `BODY_Y` (centro e alvo dos tiros), `HIT_R`, `MUZZLE_Y` (cano) e `HEAD_Y`. A física, a IA, as caixas e a view usam essas constantes; mude por elas, não por números soltos.
 - Cores ficam em `view/palette.js` (`UI`, `TEAMS`, `TC`), e os textos do HUD usam `txt()` e `panel()` de `view/screen.js`.

@@ -1,12 +1,30 @@
-import { MUZZLE_Y, HEAD_Y } from '../config.js';
+import { MUZZLE_Y } from '../config.js';
+import { on } from '../core/events.js';
 import { game, current, remoteTurn } from '../model/state.js';
 import { groundTilt, realAngle } from '../model/players.js';
 import { bc, clock, rgb, fillCircle } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
-import { SPR_GRAVE } from './sprites.js';
-import { characterSprite, auraColor, FEET_ROW, ANCHOR } from './character.js';
+import { SPR_GRAVE, drawHero, armFor, auraColor, HERO_TOP, HERO_FRAMES } from './sprites.js';
+import { scene } from './background.js';
 
 // Desenho das coisas que se movem no mundo: rastros, caixas, jogadores e projéteis.
+
+// hora da morte de cada jogador (para tocar a animação de morte dos arqueiros antes da lápide)
+const DEATH_STEP = 6;   // frames por quadro da animação de morte
+const diedAt = new Map();
+on('match:start', () => diedAt.clear());
+on('player:killed', ({ p, sea }) => { if (!sea) diedAt.set(p, clock.t); });
+
+// pose do arqueiro conforme o que ele está fazendo
+function heroPose(q, mine, moving, ph, t) {
+  if (q.hurt) return { anim: 'Hurt', frame: Math.min(3, (12 - q.hurt) >> 2) };
+  if (moving) return { anim: 'Walk', frame: Math.floor(q.walk / 5) };
+  const arm = armFor(q.angle);
+  if (mine && ph === 'aim') return { anim: 'Attack', arm, frame: 0 };
+  if (mine && ph === 'charging') return { anim: 'Attack', arm, frame: game.power < 50 ? 1 : 2 };
+  if (mine && ph === 'flying') return { anim: 'Attack', arm, frame: 3 };   // acabou de soltar a flecha
+  return { anim: 'Idle', frame: t >> 4 };
+}
 
 export function drawTrails() {
   const p = current();
@@ -32,43 +50,36 @@ export function drawCrate(c) {
 export function drawUnit(q) {
   const t = clock.t, ph = game.phase;
   const bx = Math.round(q.x / 2), by = Math.round(q.y / 2);
-  if (!q.alive) { if (q.y < game.seaY) bc.drawImage(SPR_GRAVE, bx - 4, by - 7); return; }
+  if (!q.alive) {
+    const f = Math.floor((t - (diedAt.get(q) ?? -1e9)) / DEATH_STEP);
+    if (f < HERO_FRAMES.Death && drawHero(bc, q.look, bx, by, q.dir, { anim: 'Death', frame: f })) return;
+    if (q.y < game.seaY) bc.drawImage(SPR_GRAVE, bx - 4, by - 7);
+    return;
+  }
   const mine = q === current();
   const moving = mine && !q.cpu && (ph === 'aim' || game.repoT > 0) && q.moving;
-  const bob = (mine && !moving && (ph === 'aim' || ph === 'banner') && Math.floor(t / 24) % 2) ? 1 : 0;
-  const step = Math.floor(q.walk / 6) % 2, hop = moving && step ? -1 : 0;
-  const legs = moving ? (step ? 'walk1' : 'walk2') : 'stand';   // passada de corrida ao andar
-  // inclinação do chão: o corpo gira em torno dos pés e o cano aponta no ângulo real (mira + inclinação)
-  const tr = groundTilt(q) * Math.PI / 180, sh = MUZZLE_Y / 2 - bob - hop;
-  const ox = Math.round(bx - Math.sin(tr) * sh), oy = Math.round(by - Math.cos(tr) * sh);
+  // inclinação do chão: o herói gira em torno dos pés e a mira aponta no ângulo real (mira + inclinação)
+  const tr = groundTilt(q) * Math.PI / 180, mh = MUZZLE_Y / 2;
+  const ox = Math.round(bx - Math.sin(tr) * mh), oy = Math.round(by - Math.cos(tr) * mh);
   const a = realAngle(q) * Math.PI / 180;
-  // sombra no chão
-  bc.fillStyle = 'rgba(20,20,50,.32)'; bc.fillRect(bx - 6, by, 13, 1); bc.fillRect(bx - 4, by + 1, 9, 1);
-  // cano da arma
-  const pts = []; for (let i = 3; i <= 11; i++) pts.push([Math.round(ox + Math.cos(a) * q.dir * i), Math.round(oy - Math.sin(a) * i)]);
-  bc.fillStyle = UI.outline; for (const [x, y] of pts) bc.fillRect(x - 1, y - 1, 3, 3);
-  pts.forEach(([x, y], i) => { bc.fillStyle = i > 6 ? '#fff4d0' : '#b8bcd8'; bc.fillRect(x, y, 1, 1); });
+  // sombra no chão, na cor de sombra do cenário
+  const sh = scene.shade || [20, 20, 50];
+  bc.fillStyle = `rgba(${sh},.45)`; bc.fillRect(bx - 7, by, 15, 1); bc.fillRect(bx - 5, by + 1, 11, 1);
   // aura (atrás do personagem)
   const ac = auraColor(q.look.aura, t);
   if (ac) {
     const pulse = 1 + Math.sin(t * 0.1) * .15;
     bc.globalCompositeOperation = 'lighter';
-    fillCircle(bx, by - 11 + bob + hop, 16 * pulse, `rgba(${ac},.10)`);
-    fillCircle(bx, by - 11 + bob + hop, 12 * pulse, `rgba(${ac},.12)`);
+    fillCircle(bx, by - 13, 18 * pulse, `rgba(${ac},.10)`);
+    fillCircle(bx, by - 13, 13 * pulse, `rgba(${ac},.12)`);
     bc.globalCompositeOperation = 'source-over';
   }
-  const spr = characterSprite(q.look, q.team, t >> 3, legs);
-  bc.save(); bc.translate(bx, by + bob + hop); bc.rotate(-tr);   // gira em torno dos pés (chão subindo à direita = inclina para a esquerda)
-  bc.drawImage(q.dir > 0 ? spr.r : spr.l, -(q.dir > 0 ? ANCHOR.r : ANCHOR.l), -FEET_ROW);
-  bc.restore();
-  const top = by - HEAD_Y / 2 + bob + hop;   // topo da cabeça
-  if (q.hurt && q.hurt % 4 < 2) {
-    bc.globalCompositeOperation = 'lighter'; bc.fillStyle = 'rgba(255,255,255,.6)';
-    bc.fillRect(bx - 6, top + 1, 13, HEAD_Y / 2 - 1); bc.globalCompositeOperation = 'source-over';
-  }
+  // o braço do arco usa o ângulo da mira em relação ao corpo; o corpo inteiro gira com o chão
+  drawHero(bc, q.look, bx, by, q.dir, heroPose(q, mine, moving, ph, t), 1, -tr);
+  const tall = HERO_TOP, top = by - tall;   // topo da cabeça
   // congelado: bloco de gelo translúcido por cima do personagem
   if (q.status.frozen) {
-    const h = HEAD_Y / 2 + 2;
+    const h = tall + 2;
     bc.fillStyle = 'rgba(150,220,255,.38)'; bc.fillRect(bx - 9, top - 1, 19, h);
     bc.fillStyle = 'rgba(240,252,255,.8)'; bc.fillRect(bx - 9, top - 1, 19, 1); bc.fillRect(bx - 9, top - 1, 1, h - 1); bc.fillRect(bx - 5, top + 3, 1, 4);
   }
@@ -140,9 +151,11 @@ export function drawProjectile(b) {
     bc.fillStyle = O; bc.fillRect(x - 1, y - 1, 3, 3); bc.fillStyle = S.core; bc.fillRect(x, y, 1, 1);
   } else if (b.big || b.kind === 'frag') {
     fillCircle(x, y, 3, O); fillCircle(x, y, 2.4, b.kind === 'frag' ? UI.dim : S.big); fillCircle(x - 1, y - 1, 1, '#fff2c8');
-  } else {
-    bc.fillStyle = O; bc.fillRect(x - 1, y - 2, 3, 5); bc.fillRect(x - 2, y - 1, 5, 3);
-    bc.fillStyle = S.core; bc.fillRect(x - 1, y - 1, 3, 3); bc.fillStyle = '#fff6d8'; bc.fillRect(x, y, 1, 1);
+  } else {   // tiro normal: flecha apontada para onde vai, pena na cor do time
+    const sp = Math.hypot(b.vx, b.vy) || 1, dx = b.vx / sp, dy = b.vy / sp;
+    const pts = []; for (let i = -4; i <= 3; i++) pts.push([Math.round(x + dx * i), Math.round(y + dy * i)]);
+    bc.fillStyle = O; for (const [px, py] of pts) bc.fillRect(px - 1, py - 1, 3, 3);
+    pts.forEach(([px, py], i) => { bc.fillStyle = i < 2 ? S.core : i > 5 ? '#ffffff' : '#e8a070'; bc.fillRect(px, py, 1, 1); });
   }
 }
 

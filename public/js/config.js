@@ -58,11 +58,11 @@ export const MAPS = [
 // marks = marcas no mini mapa (1 a 10); screenMarks = marcas na régua da tela, que anda com o mapa
 export const RULER = { unit: 100, marks: 10, screenMarks: 20 };
 
-// corpo do personagem (mundo; o desenho tem 26 px de buffer = 52 de altura): medidas a partir dos pés
-export const BODY_Y = 20;   // centro do corpo (alvo dos tiros e das explosões) acima dos pés
-export const HIT_R = 18;    // raio de acerto direto em volta do centro do corpo
-export const MUZZLE_Y = 20; // altura do cano (ombro) acima dos pés
-export const HEAD_Y = 46;   // topo da cabeça acima dos pés
+// corpo do herói arqueiro (mundo; ~27 px de buffer = 54 de altura): medidas a partir dos pés
+export const BODY_Y = 24;   // centro do corpo (alvo dos tiros e das explosões) acima dos pés
+export const HIT_R = 21;    // raio de acerto direto em volta do centro do corpo
+export const MUZZLE_Y = 20; // altura do cano/arco acima dos pés
+export const HEAD_Y = 54;   // topo da cabeça acima dos pés
 
 // queda
 export const FALL_SAFE = 7, FALL_DMG = 6;  // acima desta velocidade de impacto, FALL_DMG de dano por unidade
@@ -139,52 +139,25 @@ export const XP = {
 // hit = chance de mirar um tiro certeiro (não é mostrada ao jogador); wind = quanto do vento ela considera ao errar.
 export const LEVELS = [
   { n: 'Fácil',   hit: .20, level: 1,  wind: 0,  xp: 0.75,
-    look: { skin: 'tan', hairStyle: 'short', hairColor: 'black', armor: 'none', cape: 'none', wings: 'none', aura: 'none', trail: 'none' } },
+    look: { hero: 'drop', armor: 'none', aura: 'none', trail: 'none' } },
   { n: 'Médio',   hit: .35, level: 4,  wind: .5, xp: 1,
-    look: { skin: 'dark', hairStyle: 'mohawk', hairColor: 'red', armor: 'leather', cape: 'cape', wings: 'none', aura: 'none', trail: 'none' } },
+    look: { hero: 'hood', armor: 'leather', aura: 'none', trail: 'none' } },
   { n: 'Difícil', hit: .55, level: 8,  wind: 1,  xp: 1.25,
-    look: { skin: 'grey', hairStyle: 'long', hairColor: 'violet', armor: 'gold', cape: 'cape', wings: 'feathers', aura: 'shock', trail: 'none' } },
+    look: { hero: 'cat', armor: 'gold', aura: 'shock', trail: 'none' } },
   { n: 'Expert',  hit: .80, level: 12, wind: 1,  xp: 1.5, combos: true,
-    look: { skin: 'purple', hairStyle: 'elemental', hairColor: 'fire', armor: 'legend', cape: 'cape', wings: 'flame', aura: 'rainbow', trail: 'sparkle' } },
+    look: { hero: 'hood', armor: 'legend', aura: 'rainbow', trail: 'sparkle' } },
 ];
 
 /* ================= personagem =================
    Visual liberado por nível. Só a armadura dá bônus (no máximo ~8%), e o jogador usa uma por vez.
-   A cor do time aparece na barra de vida, na seta acima da cabeça e na capa.
+   A cor do time aparece na barra de vida, na seta acima da cabeça e na pena da flecha.
    Manter os ids e níveis em sincronia com LOOK_LEVEL em accounts.py. */
 export const LOOK = {
-  skin: [
-    { id: 'pale', name: 'Clara', level: 1, c: [255, 226, 200] },
-    { id: 'light', name: 'Bege', level: 1, c: [240, 200, 160] },
-    { id: 'tan', name: 'Morena clara', level: 1, c: [214, 164, 120] },
-    { id: 'brown', name: 'Morena', level: 1, c: [176, 120, 82] },
-    { id: 'dark', name: 'Escura', level: 1, c: [134, 86, 60] },
-    { id: 'deep', name: 'Retinta', level: 1, c: [98, 62, 46] },
-    { id: 'green', name: 'Verde', level: 4, c: [132, 204, 120] },
-    { id: 'purple', name: 'Roxa', level: 4, c: [172, 134, 224] },
-    { id: 'grey', name: 'Cinza', level: 4, c: [164, 170, 186] },
-  ],
-  hairStyle: [
-    { id: 'short', name: 'Curto', level: 1 },
-    { id: 'spiky', name: 'Espetado', level: 1 },
-    { id: 'mohawk', name: 'Moicano', level: 2 },
-    { id: 'long', name: 'Longo', level: 2 },
-    { id: 'ponytail', name: 'Rabo de cavalo', level: 9 },
-    { id: 'elemental', name: 'Elemental', level: 11 },
-  ],
-  hairColor: [
-    { id: 'black', name: 'Preto', level: 1, c: [44, 36, 44] },
-    { id: 'brown', name: 'Castanho', level: 1, c: [112, 72, 46] },
-    { id: 'blond', name: 'Loiro', level: 1, c: [238, 202, 112] },
-    { id: 'red', name: 'Ruivo', level: 1, c: [204, 92, 52] },
-    { id: 'white', name: 'Grisalho', level: 1, c: [222, 222, 232] },
-    { id: 'blue', name: 'Azul', level: 2, c: [84, 142, 255] },
-    { id: 'pink', name: 'Rosa', level: 2, c: [255, 122, 192] },
-    { id: 'green', name: 'Verde', level: 2, c: [92, 212, 122] },
-    { id: 'violet', name: 'Violeta', level: 2, c: [162, 102, 242] },
-    { id: 'fire', name: 'Fogo', level: 11, c: [255, 140, 50], c2: [255, 214, 90] },   // elementais: animadas
-    { id: 'ice', name: 'Gelo', level: 11, c: [150, 220, 255], c2: [232, 250, 255] },
-    { id: 'shock', name: 'Raio', level: 11, c: [255, 226, 80], c2: [255, 255, 210] },
+  // herói: arqueiros vindos das folhas de sprite em public/img/herois (view/sprites.js)
+  hero: [
+    { id: 'cat', name: 'Gata', level: 1, sheet: 1 },
+    { id: 'hood', name: 'Capuz', level: 1, sheet: 2 },
+    { id: 'drop', name: 'Gota', level: 1, sheet: 3 },
   ],
   armor: [
     { id: 'none', name: 'Sem armadura', level: 1, bonus: 'sem bônus' },
@@ -193,16 +166,6 @@ export const LOOK = {
     { id: 'gold', name: 'Ouro', level: 7, bonus: '+15% de movimento por turno', move: 1.15 },
     { id: 'arcane', name: 'Arcana', level: 10, bonus: 'debuffs duram 1 turno a menos (mínimo 1)', debuff: 1 },
     { id: 'legend', name: 'Lendária', level: 12, bonus: '+8 de vida e -5% de dano', hp: 8, dmg: 0.95 },
-  ],
-  cape: [
-    { id: 'none', name: 'Sem capa', level: 1 },
-    { id: 'cape', name: 'Capa do time', level: 4 },
-  ],
-  wings: [
-    { id: 'none', name: 'Sem asas', level: 1 },
-    { id: 'feathers', name: 'Penas', level: 6 },
-    { id: 'bat', name: 'Morcego', level: 9 },
-    { id: 'flame', name: 'Chamas', level: 12 },
   ],
   aura: [
     { id: 'none', name: 'Sem aura', level: 1 },
@@ -217,8 +180,8 @@ export const LOOK = {
     { id: 'sparkle', name: 'Partículas', level: 10 },
   ],
 };
-export const LOOK_CATS = ['skin', 'hairStyle', 'hairColor', 'armor', 'cape', 'wings', 'aura', 'trail'];
-export const LOOK_LABELS = { skin: 'Pele', hairStyle: 'Cabelo', hairColor: 'Cor do cabelo', armor: 'Armadura', cape: 'Capa', wings: 'Asas', aura: 'Aura', trail: 'Rastro' };
-export const DEFAULT_LOOK = { skin: 'light', hairStyle: 'short', hairColor: 'brown', armor: 'none', cape: 'none', wings: 'none', aura: 'none', trail: 'none' };
-export const P2_LOOK = { ...DEFAULT_LOOK, skin: 'brown', hairStyle: 'spiky', hairColor: 'black' };
+export const LOOK_CATS = ['hero', 'armor', 'aura', 'trail'];
+export const LOOK_LABELS = { hero: 'Herói', armor: 'Armadura', aura: 'Aura', trail: 'Rastro' };
+export const DEFAULT_LOOK = { hero: 'cat', armor: 'none', aura: 'none', trail: 'none' };
+export const P2_LOOK = { ...DEFAULT_LOOK, hero: 'drop' };
 export const lookOption = (cat, id) => LOOK[cat].find(o => o.id === id) || LOOK[cat][0];

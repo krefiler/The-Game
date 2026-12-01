@@ -1,6 +1,6 @@
 import { W, H, SCREEN_W, SCREEN_H, RULER } from '../config.js';
 import { on } from '../core/events.js';
-import { game, current, inMatch } from '../model/state.js';
+import { game, current, inMatch, localPlayer } from '../model/state.js';
 import { solidAt, iceAt } from '../model/terrain.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
@@ -58,7 +58,7 @@ export function drawMinimap() {
   if (dirty) rebuild();
   const h = mh(), x0 = PX + 12, y0 = PY + 30, ph = h + 80;
   const k = MW / W, mx = x => x0 + x * k, my = y => y0 + y * (h / H);
-  const p = current();
+  const p = localPlayer() || current();   // medidas sempre a partir do meu jogador
 
   panel(PX, PY, PW, ph);
   txt(game.map?.name || '', PX + 14, PY + 17, 10, UI.gold);
@@ -111,7 +111,7 @@ export function minimapToWorld(sx, sy, clampIt = false) {
    para o lado em que ele está virado. Ela anda junto com o mapa: arraste a tela (ou W A S D) até o inimigo
    e leia a distância. O inimigo ganha uma marca com a distância exata. */
 export function drawScreenRuler() {
-  const p = current();
+  const p = localPlayer() || current();   // medidas sempre a partir do meu jogador
   if (!p || !p.alive) return;
   const ox = camBX() * 2, y = 484, dir = p.dir || 1, sx = wx => Math.round(wx - ox);
   const a = sx(p.x), b = sx(Math.max(0, Math.min(W, p.x + dir * RULER.screenMarks * RULER.unit)));

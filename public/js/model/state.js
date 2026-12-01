@@ -14,7 +14,6 @@ export const game = {
   wind: 0,
   timer: 0,         // segundos restantes da rodada
   power: 0, powerDir: 1,
-  powerHold: 0,     // frames que a força ainda fica parada no 100
   item: null,       // id da arma escolhida para o próximo tiro (null = tiro normal)
   bannerT: 0, settleT: 0, repoT: 0,
   projectiles: [], pending: [], crates: [],
@@ -53,6 +52,10 @@ export const ui = {
 export const current = () => game.players[game.cur];
 export const isOnline = () => game.mode === 'online';
 export const remoteTurn = () => isOnline() && game.cur !== session.me;
+// o jogador desta máquina: no online, o meu; contra a CPU, o jogador 1; no 2 jogadores local, quem está na vez.
+// A barra de baixo, as réguas e o ângulo ajustável na vez do adversário são sempre dele.
+export const localPlayer = () =>
+  isOnline() ? game.players[session.me] : game.mode === 'cpu' ? game.players[0] : game.players[game.cur];
 export const inMatch = () => !['login', 'menu', 'character', 'diff', 'loadout', 'lobby'].includes(game.phase);
 
 // estatística da partida para o XP (dano causado, inimigos no mar, combinações)

@@ -1,5 +1,6 @@
 import { MUZZLE_Y, HEAD_Y } from '../config.js';
 import { game, current, remoteTurn } from '../model/state.js';
+import { groundTilt, realAngle } from '../model/players.js';
 import { bc, clock, rgb, fillCircle } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { SPR_GRAVE } from './sprites.js';
@@ -37,11 +38,14 @@ export function drawUnit(q) {
   const bob = (mine && !moving && (ph === 'aim' || ph === 'banner') && Math.floor(t / 24) % 2) ? 1 : 0;
   const step = Math.floor(q.walk / 6) % 2, hop = moving && step ? -1 : 0;
   const legs = moving ? (step ? 'walk1' : 'walk2') : 'stand';   // passada de corrida ao andar
-  const oy = by - MUZZLE_Y / 2 + bob + hop, a = Math.round(q.angle) * Math.PI / 180;
+  // inclinação do chão: o corpo gira em torno dos pés e o cano aponta no ângulo real (mira + inclinação)
+  const tr = groundTilt(q) * Math.PI / 180, sh = MUZZLE_Y / 2 - bob - hop;
+  const ox = Math.round(bx - Math.sin(tr) * sh), oy = Math.round(by - Math.cos(tr) * sh);
+  const a = realAngle(q) * Math.PI / 180;
   // sombra no chão
   bc.fillStyle = 'rgba(20,20,50,.32)'; bc.fillRect(bx - 6, by, 13, 1); bc.fillRect(bx - 4, by + 1, 9, 1);
   // cano da arma
-  const pts = []; for (let i = 3; i <= 11; i++) pts.push([Math.round(bx + Math.cos(a) * q.dir * i), Math.round(oy - Math.sin(a) * i)]);
+  const pts = []; for (let i = 3; i <= 11; i++) pts.push([Math.round(ox + Math.cos(a) * q.dir * i), Math.round(oy - Math.sin(a) * i)]);
   bc.fillStyle = UI.outline; for (const [x, y] of pts) bc.fillRect(x - 1, y - 1, 3, 3);
   pts.forEach(([x, y], i) => { bc.fillStyle = i > 6 ? '#fff4d0' : '#b8bcd8'; bc.fillRect(x, y, 1, 1); });
   // aura (atrás do personagem)
@@ -54,7 +58,9 @@ export function drawUnit(q) {
     bc.globalCompositeOperation = 'source-over';
   }
   const spr = characterSprite(q.look, q.team, t >> 3, legs);
-  bc.drawImage(q.dir > 0 ? spr.r : spr.l, bx - (q.dir > 0 ? ANCHOR.r : ANCHOR.l), by - FEET_ROW + bob + hop);
+  bc.save(); bc.translate(bx, by + bob + hop); bc.rotate(-tr);   // gira em torno dos pés (chão subindo à direita = inclina para a esquerda)
+  bc.drawImage(q.dir > 0 ? spr.r : spr.l, -(q.dir > 0 ? ANCHOR.r : ANCHOR.l), -FEET_ROW);
+  bc.restore();
   const top = by - HEAD_Y / 2 + bob + hop;   // topo da cabeça
   if (q.hurt && q.hurt % 4 < 2) {
     bc.globalCompositeOperation = 'lighter'; bc.fillStyle = 'rgba(255,255,255,.6)';
@@ -79,7 +85,7 @@ export function drawUnit(q) {
     bc.fillStyle = team; bc.fillRect(bx - 3, ay, 7, 1); bc.fillRect(bx - 2, ay + 1, 5, 1); bc.fillRect(bx - 1, ay + 2, 3, 1); bc.fillRect(bx, ay + 3, 1, 1);
     if (!q.cpu && ph !== 'banner') {
       for (let i = 16; i <= 44; i += 4) {
-        const x = Math.round(bx + Math.cos(a) * q.dir * i), y = Math.round(oy - Math.sin(a) * i);
+        const x = Math.round(ox + Math.cos(a) * q.dir * i), y = Math.round(oy - Math.sin(a) * i);
         bc.fillStyle = (i / 4) % 2 ? 'rgba(255,246,208,.9)' : 'rgba(255,216,106,.6)'; bc.fillRect(x, y, 1, 1);
       }
     }

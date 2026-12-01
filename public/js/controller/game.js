@@ -1,7 +1,7 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS, LOOK, LOOK_CATS, P2_LOOK } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_SPEED, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS, LOOK, LOOK_CATS, P2_LOOK } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
-import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
+import { game, session, ui, current, isOnline, remoteTurn, inMatch, localPlayer } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
 import { walk, airborne, moveStep, canUseSpecials } from '../model/players.js';
 import { fire, shotsActive } from '../model/weapons.js';
@@ -217,15 +217,21 @@ function humanStep(p) {
     aimKeysStep(p);
   } else if (game.phase === 'charging') {
     p.moving = false;
-    // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
-    // e volta. Eletrificado não para (oscila rápido).
-    if (game.powerHold > 0) { game.powerHold--; return; }
-    const before = game.power;
-    game.power += POWER_SPEED * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
-    if (game.powerDir > 0 && before < FULL_POWER && game.power >= FULL_POWER && !p.status.shock) { game.power = FULL_POWER; game.powerHold = POWER_HOLD; }
+    aimKeysStep(p);   // o ângulo também ajusta enquanto a força carrega
+    // segurando: a força sobe e fica no 100 enquanto segurar (dá para soltar em qualquer número, inclusive 95 e 100)
+    if (!p.status.shock) { game.power = Math.min(100, game.power + POWER_SPEED); return; }
+    // eletrificado: oscila rápido entre 0 e 100
+    game.power += POWER_SPEED * game.powerDir * STATUS.shockCharge;
     if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
+}
+
+// jogador desta máquina esperando a vez do adversário (pode ajustar o ângulo); null se for a vez dele
+function waitingPlayer() {
+  const me = localPlayer();
+  if (!me || !me.alive || me === current() || me.cpu || game.phase === 'over') return null;
+  return me;
 }
 
 // um passo de 1/60 s
@@ -234,6 +240,7 @@ export function update() {
   refreshCursor();
   if (!inMatch()) return;
   lookStep();
+  { const me = waitingPlayer(); if (me) aimKeysStep(me); }   // segurar ↑ ↓ na vez do adversário
   stepWorld(canCollect());
   const p = current(), ph = game.phase;
 
@@ -246,7 +253,7 @@ export function update() {
     if (!p.alive) { game.phase = 'settle'; game.settleT = 30; return; }
     game.timer -= 1 / FPS;
     if (game.timer <= 0) {
-      if (ph === 'charging') fire(p, game.power);
+      if (ph === 'charging') fire(p, Math.round(game.power));
       else { emit('turn:timeout', { p }); game.phase = 'settle'; game.settleT = 20; if (isOnline()) sendTimeout(); }
       return;
     }
@@ -304,10 +311,18 @@ export function onKeyDown(code) {
     return;
   }
 
-  if (!humanTurn()) return;
+  // vez do adversário (CPU ou online): as setas ↑ ↓ ajustam o MEU ângulo, para deixar a mira pronta
+  if (!humanTurn()) {
+    const me = waitingPlayer();
+    if (me && (code === 'ArrowUp' || code === 'ArrowDown')) {
+      stepAngle(me, code === 'ArrowUp' ? 1 : -1);
+      aimRepeat = AIM_REPEAT_DELAY * (me.status.frozen ? 2 : 1);
+    }
+    return;
+  }
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   // seta para cima/baixo: 1° por toque (segurar repete devagar, ver aimKeysStep)
-  if ((code === 'ArrowUp' || code === 'ArrowDown') && ph === 'aim') {
+  if ((code === 'ArrowUp' || code === 'ArrowDown') && (ph === 'aim' || ph === 'charging')) {
     stepAngle(current(), code === 'ArrowUp' ? 1 : -1);
     aimRepeat = AIM_REPEAT_DELAY * (current().status.frozen ? 2 : 1);
   }
@@ -318,10 +333,10 @@ export function onKeyDown(code) {
 }
 
 export function onKeyUp(code) {
-  if (code === 'Space' && game.phase === 'charging' && humanTurn()) fire(current(), game.power);
+  if (code === 'Space' && game.phase === 'charging' && humanTurn()) fire(current(), Math.round(game.power));   // sai o número que a barra mostra
 }
 
-function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; game.powerHold = 0; }
+function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
 
 // seleciona a arma do slot (de novo = volta ao tiro normal); eletrificado não usa armas especiais
 function selectSlot(slot) {

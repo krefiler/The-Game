@@ -1,4 +1,4 @@
-import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS, DEFAULT_LOOK, lookOption } from '../config.js';
+import { W, H, FALL_SAFE, FALL_DMG, WEAPONS, STATUS, DEFAULT_LOOK, lookOption, TILT_MAX, TILT_SPAN } from '../config.js';
 import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game, addStat } from './state.js';
@@ -40,6 +40,29 @@ export function dropToGround(p) {
 
 export const grounded = p => solidAt(p.x, p.y + 1);
 export const airborne = p => p.alive && (!grounded(p) || p.vy < 0 || Math.abs(p.vx) > 0.05);
+
+/* Inclinação do chão sob o jogador, em graus inteiros: positivo = o chão sobe para a direita.
+   Mede a superfície perto dos pés (até 24 px acima ou abaixo) a TILT_SPAN px de cada lado; numa borda
+   (de um lado não há chão perto), usa só o lado que tem. No ar ou sem chão, 0. Limitada a ±TILT_MAX.
+   Só depende do terreno e da posição, então dá o mesmo resultado nas duas máquinas no online. */
+function surfaceNear(x, y0) {
+  for (let y = Math.floor(y0) - 24; y <= y0 + 24; y++) if (solidAt(x, y) && !solidAt(x, y - 1)) return y;
+  return null;
+}
+export function groundTilt(p) {
+  if (!p.alive || !grounded(p)) return 0;
+  const yl = surfaceNear(p.x - TILT_SPAN, p.y + 1), yr = surfaceNear(p.x + TILT_SPAN, p.y + 1);
+  let rise;   // quanto o chão sobe por px para a direita
+  if (yl != null && yr != null) rise = (yl - yr) / (2 * TILT_SPAN);
+  else if (yr != null) rise = (p.y + 1 - yr) / TILT_SPAN;
+  else if (yl != null) rise = (yl - (p.y + 1)) / TILT_SPAN;
+  else return 0;
+  return clamp(Math.round(Math.atan(rise) * 180 / Math.PI), -TILT_MAX, TILT_MAX);
+}
+
+// ângulo real do tiro: a mira (p.angle, de 0 a 90, relativa ao corpo) mais a inclinação do chão
+// no lado para onde o jogador está virado (subindo a ladeira o tiro sai mais alto; descendo, mais baixo)
+export const realAngle = p => Math.round(p.angle) + groundTilt(p) * (p.dir || 1);
 
 export function kill(p, sea = false) {
   if (!p.alive) return;

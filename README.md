@@ -13,7 +13,7 @@ O jogo usa módulos JavaScript, então precisa ser aberto pelo servidor (abrir o
 
 ## Mirar com a força 95 (fórmula "full")
 
-Com a força em **95** (ao subir, a barra para um instante no 95, marcado em amarelo, e pisca `95!`):
+Com a força em **95** (segurando Espaço a barra sobe e fica no 100; solte quando o número mostrar 95):
 
 ```
 ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ 50

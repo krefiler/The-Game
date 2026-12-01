@@ -21,11 +21,15 @@ export const GRAVITY = 0.25, VMAX = 28.45, WIND_K = 0.0084, SUB = 6;
 export const FULL_POWER = 95;   // força da fórmula "full"
 export const WIND_MULT = 2;     // graus por ponto de vento na fórmula
 export const HEIGHT_DIV = 50;   // correção de desnível da fórmula (ajustada por simulação junto com a física acima)
-export const POWER_HOLD = 24;   // frames em que a barra para no FULL_POWER ao subir (dá para soltar no 95 certinho)
-export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inteiro: cada número da barra é alcançável)
+// força: segurando Espaço ela sobe POWER_SPEED por frame (0,75 → enche em ~2,2 s) e fica parada no 100
+// enquanto segurar. O tiro sai com a força arredondada (o número que aparece na barra).
+export const POWER_SPEED = 0.75;
 // ângulo pelas setas: cada toque muda exatamente 1°; segurando, depois de AIM_REPEAT_DELAY frames,
 // anda 1° a cada AIM_REPEAT_EVERY frames (congelado: o dobro do intervalo)
 export const AIM_REPEAT_DELAY = 20, AIM_REPEAT_EVERY = 5;
+// inclinação do terreno: o personagem acompanha o chão e o tiro sai no ângulo real = mira + inclinação
+// (no lado para onde está virado). TILT_SPAN = distância (px, cada lado) usada para medir o chão.
+export const TILT_MAX = 35, TILT_SPAN = 12;
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada

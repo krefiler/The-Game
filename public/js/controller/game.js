@@ -1,4 +1,4 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
@@ -149,14 +149,25 @@ function turnToAimTarget(p) {
   p.angle = Math.abs(d) <= step ? aimTarget.angle : p.angle + Math.sign(d) * step;
 }
 
+/* ângulo pelas setas, de grau em grau: o toque (onKeyDown) muda 1° na hora; segurando, a repetição
+   começa depois de AIM_REPEAT_DELAY frames e segue 1° a cada AIM_REPEAT_EVERY (congelado: o dobro) */
+let aimRepeat = 0;
+function stepAngle(p, d) { p.angle = Math.max(0, Math.min(90, Math.round(p.angle) + d)); }
+function aimKeysStep(p) {
+  const d = keys.ArrowUp ? 1 : keys.ArrowDown ? -1 : 0;
+  if (!d) return;
+  if (--aimRepeat > 0) return;
+  stepAngle(p, d);
+  aimRepeat = AIM_REPEAT_EVERY * (p.status.frozen ? 2 : 1);
+}
+
 // jogador humano nesta máquina: andar e mirar (fase 'aim') ou carregar a força (fase 'charging')
 function humanStep(p) {
   if (game.phase === 'aim') {
     if (holdingLeft() || holdingRight() || keys.ArrowUp || keys.ArrowDown) aimTarget = null;  // teclado assume
     walkKeys(p, 0.4);
     p.moving = (holdingLeft() || holdingRight()) && p.stamina > 0;
-    if (keys.ArrowUp) p.angle = Math.min(90, p.angle + aimStep(p));
-    if (keys.ArrowDown) p.angle = Math.max(0, p.angle - aimStep(p));
+    aimKeysStep(p);
     turnToAimTarget(p);
   } else if (game.phase === 'charging') {
     p.moving = false;
@@ -248,6 +259,12 @@ export function onKeyDown(code) {
 
   if (!humanTurn()) return;
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
+  // seta para cima/baixo: 1° por toque (segurar repete devagar, ver aimKeysStep)
+  if ((code === 'ArrowUp' || code === 'ArrowDown') && ph === 'aim') {
+    aimTarget = null;
+    stepAngle(current(), code === 'ArrowUp' ? 1 : -1);
+    aimRepeat = AIM_REPEAT_DELAY * (current().status.frozen ? 2 : 1);
+  }
   if (code === 'Space' && ph === 'aim') startCharging();
   // teclas 1–3: armas equipadas
   const slot = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];

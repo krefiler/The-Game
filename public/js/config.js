@@ -23,6 +23,9 @@ export const WIND_MULT = 2;     // graus por ponto de vento na fórmula
 export const HEIGHT_DIV = 50;   // correção de desnível da fórmula (ajustada por simulação junto com a física acima)
 export const POWER_HOLD = 24;   // frames em que a barra para no FULL_POWER ao subir (dá para soltar no 95 certinho)
 export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inteiro: cada número da barra é alcançável)
+// ângulo pelas setas: cada toque muda exatamente 1°; segurando, depois de AIM_REPEAT_DELAY frames,
+// anda 1° a cada AIM_REPEAT_EVERY frames (congelado: o dobro do intervalo)
+export const AIM_REPEAT_DELAY = 20, AIM_REPEAT_EVERY = 5;
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada

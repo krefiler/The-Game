@@ -2,7 +2,7 @@ import { W, GRAVITY, WIND_K, SUB, LEVELS, CPU_WEAPONS, BODY_Y, HIT_R } from '../
 import { game } from './state.js';
 import { solidAt } from './terrain.js';
 import { muzzle, launchVel } from './weapons.js';
-import { canUseSpecials } from './players.js';
+import { canUseSpecials, groundTilt } from './players.js';
 
 /* Mira da CPU: simula tiros e escolhe um. A chance de acerto depende da dificuldade (config.LEVELS).
    Quando a CPU erra, o erro tem a "cara" da dificuldade: a Fácil mira ignorando o vento,
@@ -10,8 +10,10 @@ import { canUseSpecials } from './players.js';
 
 // distância do ponto de impacto ao alvo (0 = acerto direto; 1e9 = mar, fora do mapa ou perto demais de si mesma)
 // windMul: quanto do vento a simulação considera
+// ang = mira relativa ao corpo (como p.angle); o tiro sai no ângulo real, somando a inclinação do chão
 function simulate(p, ang, pow, t, windMul = 1) {
-  const m = muzzle(p, ang), v = launchVel(p, ang, pow), wind = game.wind * windMul;
+  const real = ang + groundTilt(p) * p.dir;
+  const m = muzzle(p, real), v = launchVel(p, real, pow), wind = game.wind * windMul;
   let x = m.x, y = m.y, vx = v.vx, vy = v.vy;
   for (let f = 0; f < 900; f++) for (let s = 0; s < SUB; s++) {
     vx += wind * WIND_K / SUB; vy += GRAVITY / SUB; x += vx / SUB; y += vy / SUB;

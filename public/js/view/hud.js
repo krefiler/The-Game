@@ -10,6 +10,7 @@ import { drawMinimap, drawScreenRuler } from './minimap.js';
 import { aimTable, heightFactors, TABLE_ANGLES } from '../model/aimTable.js';
 import { characterSprite, auraColor, SPR_W, SPR_H, FEET_ROW, ANCHOR } from './character.js';
 import { looksAt } from '../model/progress.js';
+import { groundTilt, realAngle } from '../model/players.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -154,8 +155,9 @@ function drawAngleDial(p, by) {
     disc(bx, byy, 12, UI.ink); disc(bx, byy, 10, UI.yellow); disc(bx, byy, 8, '#c8862a');
     txt(String(p.lastAngle), bx, byy + 1, 10, UI.text, 'center');
   }
-  // ponteiro do ângulo atual (com contorno) e eixo
-  const a = Math.max(0, Math.min(90, p.angle));
+  // ponteiro do ângulo real (mira + inclinação do chão), com contorno, e eixo; fora de 0–90 o ponteiro para na borda
+  const real = realAngle(p), tilt = groundTilt(p) * (p.dir || 1);
+  const a = Math.max(0, Math.min(90, real));
   for (let r = 4; r <= R - 8; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
   for (let r = 4; r <= R - 9; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, '#ffffff'); }
   const [tx, ty] = at(a, R - 9); dot(tx, ty, 4, UI.pink);
@@ -165,7 +167,9 @@ function drawAngleDial(p, by) {
   ctx.fillStyle = UI.ink; ctx.fillRect(bx0 - 2, by0 - 2, bw + 4, bh + 4);
   ctx.fillStyle = UI.gold; ctx.fillRect(bx0, by0, bw, bh);
   ctx.fillStyle = '#0e1640'; ctx.fillRect(bx0 + 2, by0 + 2, bw - 4, bh - 4);
-  txt(String(Math.round(p.angle)), cx, by0 + bh / 2 + 1, 16, UI.text, 'center');
+  txt(String(real), cx, by0 + bh / 2 + 1, 16, UI.text, 'center');
+  // inclinação do chão (já somada no número): etiqueta no alto, à direita do mostrador
+  if (tilt) txt('chão ' + (tilt > 0 ? '+' : '−') + Math.abs(tilt) + '°', cx + R + 6, cy - R - 4, 10, tilt > 0 ? UI.green : UI.pink, 'center');
 }
 
 /* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
@@ -242,7 +246,7 @@ function exampleLine(rows, F) {
 
 const HELP = [
   { s: 'INSTRUÇÕES', size: 24, c: UI.gold },
-  { s: 'setas esquerda/direita: andar · cima/baixo: ângulo' },
+  { s: 'setas: andar e ângulo · o chão inclinado soma no ângulo (número do mostrador)' },
   { s: 'segure ESPAÇO para carregar a força e solte para atirar' },
   { s: 'após atirar: 2 s para se reposicionar com as setas' },
   { s: '1 2 3: armas equipadas · tiro normal sempre livre · a partida é só no teclado' },

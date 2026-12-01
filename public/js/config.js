@@ -26,6 +26,9 @@ export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inte
 // ângulo pelas setas: cada toque muda exatamente 1°; segurando, depois de AIM_REPEAT_DELAY frames,
 // anda 1° a cada AIM_REPEAT_EVERY frames (congelado: o dobro do intervalo)
 export const AIM_REPEAT_DELAY = 20, AIM_REPEAT_EVERY = 5;
+// inclinação do terreno: o personagem acompanha o chão e o tiro sai no ângulo real = mira + inclinação
+// (no lado para onde está virado). TILT_SPAN = distância (px, cada lado) usada para medir o chão.
+export const TILT_MAX = 35, TILT_SPAN = 12;
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada

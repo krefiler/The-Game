@@ -3,7 +3,7 @@ import { clamp } from '../core/math.js';
 import { emit } from '../core/events.js';
 import { game } from './state.js';
 import { solidAt, carve } from './terrain.js';
-import { hurt } from './players.js';
+import { hurt, realAngle } from './players.js';
 import { applyElement, spawnFlames, spawnIcePlatform } from './elements.js';
 
 export function muzzle(p, ang) {
@@ -18,9 +18,11 @@ export function launchVel(p, ang, pow) {
 // dispara a arma escolhida (game.item) com a força pow; a fase passa a 'flying'
 export function fire(p, pow) {
   emit('shot:fired', { p, x: p.x, y: p.y, dir: p.dir, angle: p.angle, pow, item: game.item });
-  p.lastPower = pow; p.lastAngle = Math.round(p.angle); p.trail = [];   // marcas do último tiro no HUD
+  // o tiro sai no ângulo real (mira + inclinação do chão); é ele que fica marcado como último ângulo no HUD
+  const ang = realAngle(p);
+  p.lastPower = pow; p.lastAngle = ang; p.trail = [];
   // arma não equipada ou sem munição (ex.: mensagem inválida da rede) vira tiro normal
-  const ang = Math.round(p.angle), kind = game.item && p.items[game.item] > 0 ? game.item : null;
+  const kind = game.item && p.items[game.item] > 0 ? game.item : null;
   if (kind) p.items[kind]--;
   // origem congelada no momento do disparo: o 2º tiro do duplo sai daqui mesmo que o jogador se reposicione
   const o0 = { x: p.x, y: p.y, dir: p.dir };

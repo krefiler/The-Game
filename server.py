@@ -4,6 +4,8 @@
 - Fila: quem manda {"t":"join"} entra na fila; a cada 2 na fila nasce uma sessão com uuid.
 - Contador: todos os conectados recebem {"t":"count", online, queue, playing} quando algo muda.
 - Dentro da sessão, as mensagens do jogo são repassadas aos outros jogadores dela.
+- Contas (accounts.py): /api/register, /api/login, /api/logout, /api/me, /api/profile, /api/xp.
+  A sessão fica num cookie HttpOnly; a fila online exige login.
 
 Só usa a biblioteca padrão do Python (sem pip install).
 Uso:  python3 server.py [porta]      (padrão: 8000)
@@ -17,8 +19,11 @@ import os
 import socket
 import struct
 import sys
+import time
 import urllib.parse
 import uuid
+
+import accounts
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 # Só a pasta public/ é servida (evita expor .git, server.py e o resto do projeto na rede).
@@ -41,6 +46,112 @@ def static_file(path):
     if not full.startswith(os.path.realpath(PUBLIC) + os.sep) or not os.path.isfile(full):
         return None
     return full
+
+
+COOKIE = "sessao"
+MAX_BODY = 10_000
+LOGIN_FAILS = {}            # ip -> horários das tentativas de login erradas recentes
+LOGIN_WINDOW, LOGIN_MAX_FAILS = 300, 10   # no máximo 10 erros em 5 min por IP
+
+
+def get_cookie(headers, name):
+    for part in headers.get("cookie", "").split(";"):
+        k, _, v = part.strip().partition("=")
+        if k == name:
+            return v
+    return None
+
+
+def session_cookie(token):
+    """Cookie da sessão: HttpOnly (o JS não lê) e SameSite=Strict (outros sites não usam)."""
+    if token is None:
+        return f"{COOKIE}=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0"
+    return f"{COOKIE}={token}; Path=/; HttpOnly; SameSite=Strict; Max-Age={accounts.SESSION_DAYS * 86400}"
+
+
+def too_many_fails(ip):
+    now = time.time()
+    LOGIN_FAILS[ip] = [t for t in LOGIN_FAILS.get(ip, []) if now - t < LOGIN_WINDOW]
+    return len(LOGIN_FAILS[ip]) >= LOGIN_MAX_FAILS
+
+
+async def hash_pw(password, salt):
+    # PBKDF2 é lento de propósito: roda numa thread para não travar o jogo online dos outros
+    return await asyncio.get_running_loop().run_in_executor(None, accounts.hash_password, password, salt)
+
+
+def public(user):
+    """Perfil sem o id interno do banco."""
+    return {k: v for k, v in user.items() if k != "id"}
+
+
+async def api(method, path, headers, body, ip):
+    """Rotas de conta. Devolve (status, json, set_cookie ou None)."""
+    if method != ("GET" if path == "/api/me" else "POST"):
+        return 405, {"erro": "método não permitido"}, None
+    try:
+        data = json.loads(body or b"{}")
+        if not isinstance(data, dict):
+            raise ValueError
+    except ValueError:
+        return 400, {"erro": "pedido inválido"}, None
+    token = get_cookie(headers, COOKIE)
+
+    if path == "/api/register":
+        user, pw = data.get("username"), data.get("password")
+        try:
+            accounts.validate_new(user, pw)
+            if accounts.get_credentials(user):
+                raise accounts.AccountError("esse usuário já existe")
+            salt = os.urandom(16)
+            accounts.create_user(user, await hash_pw(pw, salt), salt)
+        except accounts.AccountError as e:
+            return 400, {"erro": str(e)}, None
+        uid = accounts.get_credentials(user)[0]
+        token = accounts.new_session(uid)
+        print(f"conta criada: {user}")
+        return 200, public(accounts.user_by_token(token)), session_cookie(token)
+
+    if path == "/api/login":
+        if too_many_fails(ip):
+            return 429, {"erro": "muitas tentativas; espere alguns minutos"}, None
+        user, pw = data.get("username"), data.get("password")
+        cred = accounts.get_credentials(user) if isinstance(pw, str) and len(pw) <= accounts.PASSWORD_MAX else None
+        # usuário inexistente também calcula um hash, para o tempo de resposta não revelar quem existe
+        given = await hash_pw(pw if isinstance(pw, str) else "", cred[2] if cred else b"\0" * 16)
+        if not cred or not accounts.check_hash(cred[1], given):
+            LOGIN_FAILS.setdefault(ip, []).append(time.time())
+            return 401, {"erro": "usuário ou senha incorretos"}, None
+        token = accounts.new_session(cred[0])
+        return 200, public(accounts.user_by_token(token)), session_cookie(token)
+
+    if path == "/api/logout":
+        accounts.end_session(token)
+        return 200, {"ok": True}, session_cookie(None)
+
+    me = accounts.user_by_token(token)
+    if not me:
+        return 401, {"erro": "faça login"}, session_cookie(None) if token else None
+    if path == "/api/me":
+        return 200, public(me), None
+    try:
+        if path == "/api/profile":
+            return 200, accounts.save_loadout(me["id"], data.get("loadout")), None
+        if path == "/api/xp":
+            return 200, accounts.add_xp(me["id"], data.get("gain")), None
+    except accounts.AccountError as e:
+        return 400, {"erro": str(e)}, None
+    return 404, {"erro": "não encontrado"}, None
+
+
+def same_origin(headers):
+    """WebSocket leva o cookie junto: só aceita conexões vindas desta própria página."""
+    origin = headers.get("origin")
+    if not origin:
+        return True   # clientes que não são navegador (sem cookie de outro site para roubar)
+    return urllib.parse.urlparse(origin).netloc == headers.get("host", "")
+
+
 WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 MAX_FRAME = 1 << 16
 
@@ -58,8 +169,9 @@ class Match:
 
 
 class Client:
-    def __init__(self, reader, writer):
+    def __init__(self, reader, writer, user=None):
         self.reader, self.writer = reader, writer
+        self.user = user   # nome da conta logada (ou None)
         self.match = None
         self.closed = False
         self.lock = asyncio.Lock()
@@ -129,9 +241,10 @@ async def try_match():
         group = [queue.pop(0) for _ in range(PLAYERS_PER_MATCH)]
         m = Match(group)
         matches[m.id] = m
+        names = [c.user for c in group]
         for i, c in enumerate(group):
             c.match = m
-            await c.send_json({"t": "start", "you": i, "id": m.id})
+            await c.send_json({"t": "start", "you": i, "id": m.id, "names": names})
         print(f"sessão {m.id} iniciada ({len(matches)} em andamento)")
 
 
@@ -156,7 +269,9 @@ async def on_message(client, text):
     except (ValueError, AttributeError):
         return
     if kind == "join":
-        if client.match is None and client not in queue:
+        if not client.user:
+            await client.send_json({"t": "error", "msg": "faça login para jogar online"})
+        elif client.match is None and client not in queue:
             queue.append(client)
             await client.send_json({"t": "wait"})
             await try_match()
@@ -214,8 +329,13 @@ async def handle(reader, writer):
             k, v = line.split(":", 1)
             headers[k.strip().lower()] = v.strip()
     path = path.split("?", 1)[0]
+    ip = (writer.get_extra_info("peername") or ("?",))[0]
 
     if path == "/ws" and headers.get("upgrade", "").lower() == "websocket" and "sec-websocket-key" in headers:
+        if not same_origin(headers):
+            writer.write(b"HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
+            await writer.drain(); writer.close()
+            return
         accept = base64.b64encode(hashlib.sha1((headers["sec-websocket-key"] + WS_GUID).encode()).digest()).decode()
         writer.write(
             (
@@ -224,7 +344,36 @@ async def handle(reader, writer):
             ).encode()
         )
         await writer.drain()
-        await ws_session(Client(reader, writer))
+        me = accounts.user_by_token(get_cookie(headers, COOKIE))
+        await ws_session(Client(reader, writer, me["username"] if me else None))
+    elif path.startswith("/api/"):
+        body = b""
+        try:
+            n = int(headers.get("content-length", "0"))
+        except ValueError:
+            n = -1
+        if n < 0 or n > MAX_BODY:
+            status, data, cookie = 413, {"erro": "pedido grande demais"}, None
+        else:
+            if n:
+                body = await asyncio.wait_for(reader.readexactly(n), 10)
+            try:
+                status, data, cookie = await api(method, path, headers, body, ip)
+            except Exception as e:   # erro inesperado: não derruba o servidor nem vaza detalhes
+                print("erro na API:", repr(e))
+                status, data, cookie = 500, {"erro": "erro no servidor"}, None
+        out = json.dumps(data).encode()
+        reason = {200: "OK", 400: "Bad Request", 401: "Unauthorized", 404: "Not Found", 405: "Method Not Allowed",
+                  413: "Payload Too Large", 429: "Too Many Requests", 500: "Internal Server Error"}.get(status, "OK")
+        writer.write(
+            (
+                f"HTTP/1.1 {status} {reason}\r\nContent-Type: application/json; charset=utf-8\r\n"
+                f"Content-Length: {len(out)}\r\nCache-Control: no-store\r\nConnection: close\r\n"
+                + (f"Set-Cookie: {cookie}\r\n" if cookie else "")
+                + "\r\n"
+            ).encode()
+            + out
+        )
     elif method in ("GET", "HEAD") and (file := static_file(path)):
         with open(file, "rb") as f:
             body = f.read()
@@ -258,7 +407,8 @@ def lan_ip():
 
 async def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else 8000
-    server = await asyncio.start_server(handle, "0.0.0.0", port)
+    accounts.init_db()
+    server =await asyncio.start_server(handle, "0.0.0.0", port)
     print(f"Duelo de Artilharia rodando:\n  nesta máquina: http://127.0.0.1:{port}/\n  na rede:       http://{lan_ip()}:{port}/")
     async with server:
         await server.serve_forever()

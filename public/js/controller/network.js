@@ -34,6 +34,13 @@ export function connect() {
   };
 }
 
+// abre a conexão de novo (depois de entrar ou sair da conta, para o servidor saber quem é o jogador)
+export function reconnect() {
+  if (ws) { const old = ws; ws = null; old.onclose = null; old.close(); }
+  session.counts = null;
+  connect();
+}
+
 export function joinQueue(loadout = []) {
   ui.msg = '';
   myLoadout = [...loadout]; guestLoadout = null;
@@ -54,9 +61,9 @@ export function leaveOnline() {
 }
 
 export function hostNewMatch() {
-  const seed = (Math.random() * 1e9) | 0, loadouts = [myLoadout, guestLoadout || []];
-  send({ t: 'init', seed, loadouts });
-  startMatch('online', seed, loadouts);
+  const seed = (Math.random() * 1e9) | 0, loadouts = [myLoadout, guestLoadout || []], names = session.names;
+  send({ t: 'init', seed, loadouts, names });
+  startMatch('online', seed, loadouts, names);
 }
 
 export function requestRematch() {
@@ -81,9 +88,10 @@ on('match:over', d => { if (isOnline()) send({ t: 'over', ...d }); });
 function onMessage(m) {
   if (m.t === 'count') { session.counts = m; return; }
   if (m.t === 'wait') return;                                   // entrada na fila confirmada
+  if (m.t === 'error') { ui.msg = m.msg; if (game.phase === 'lobby') game.phase = 'menu'; return; }
   if (m.t === 'start') {
     if (game.phase !== 'lobby') { send({ t: 'quit' }); return; } // pareou bem quando o jogador cancelou
-    session.me = m.you; session.id = m.id;
+    session.me = m.you; session.id = m.id; session.names = Array.isArray(m.names) ? m.names : [];
     console.log('sessão', m.id, 'você é o jogador', m.you + 1);
     if (session.me === 1) send({ t: 'hello', loadout: myLoadout });  // o anfitrião espera o equipamento do convidado
     return;
@@ -91,7 +99,7 @@ function onMessage(m) {
   if (!session.id) return;                                      // daqui pra baixo só vale dentro de uma partida
   if (m.t === 'left') { session.id = ''; session.me = -1; game.mode = 'cpu'; game.phase = 'menu'; ui.msg = 'o oponente saiu da partida'; return; }
   if (m.t === 'hello') { if (session.me === 0) { guestLoadout = Array.isArray(m.loadout) ? m.loadout.slice(0, 3) : []; hostNewMatch(); } return; }
-  if (m.t === 'init') { startMatch('online', m.seed, m.loadouts); return; }
+  if (m.t === 'init') { startMatch('online', m.seed, m.loadouts, m.names || session.names); return; }
   if (m.t === 'rematch') { if (session.me === 0 && game.phase === 'over') hostNewMatch(); return; }
   if (!game.players.length || game.cur === session.me) return; // daqui pra baixo: eventos do turno do oponente
   const p = current();

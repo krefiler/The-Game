@@ -18,11 +18,13 @@ Abra `http://127.0.0.1:8000/`. O jogo usa ES modules, então **não funciona abe
 - Sem build, sem npm, sem dependências: JavaScript puro em módulos e Python só com a biblioteca padrão (Python 3.9 nesta máquina; Node não está instalado).
 - A única dependência externa é a fonte Silkscreen, do Google Fonts.
 - `server.py` serve **apenas a pasta `public/`**, com MIME correto e proteção contra sair da pasta. Não coloque nada privado em `public/`.
+- Contas ficam em `data/contas.db` (SQLite, criado sozinho; fora do git e de `public/`). Apagar esse arquivo zera todas as contas.
 
 ## Arquitetura (MVC)
 
 ```
-server.py                 HTTP estático (public/) + WebSocket (fila, sessões uuid, repasse)
+server.py                 HTTP estático (public/) + API de contas + WebSocket (fila, sessões uuid, repasse)
+accounts.py               contas: SQLite, senhas PBKDF2, sessões, perfil (XP + arsenal) com validação
 public/index.html         só o <canvas id="game">; todo o jogo é desenhado nele
 public/css/style.css      canvas em ~90% da tela, centralizado
 public/js/
@@ -43,18 +45,23 @@ public/js/
   view/                   só lê o model e reage a eventos; não muda regras
     renderer.js           monta o quadro; tickView() anima a view
     pixels.js             buffer 500x280 (ampliado 2x), hash, Bayer, fillCircle
+    layout.js             posições dos elementos clicáveis (usadas pela view e pelo mouse)
+    loginView.js          formulário de login (HTML em index.html, por cima do canvas)
     background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js, palette.js
   controller/
     game.js               fases da rodada, menus, tela de equipamento, XP no fim, controle humano
     input.js              teclado (keys)
+    mouse.js              mouse/toque (pointer events) → coordenadas do canvas
     cpu.js                executa o plano da CPU frame a frame
     network.js            WebSocket: fila, troca de equipamento, sincronização
-    profile.js            XP e último equipamento em localStorage
+    auth.js               login/cadastro/sair; ao abrir pergunta ao servidor se já há sessão
+    api.js                fetch para /api/* (cookie de sessão vai sozinho)
+    profile.js            perfil do usuário logado (XP e arsenal), enviado ao servidor
 ```
 
 **Regras de dependência:** o model nunca importa view nem controller. A view importa o model só para ler. O controller chama o model. Quando o model precisa avisar algo (para efeito visual ou para a rede), ele faz `emit('evento', dados)`.
 
-Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `terrain:changed`, `terrain:scorch`, `match:start`, `shot:fired`, `shot:launched`, `shot:exploded`, `shot:drilled`, `water:splash`, `player:hurt`, `player:killed`, `player:teleported`, `crate:dropped`, `crate:collected`, `status:applied`, `status:burnTick`, `combo`, `ice:platform`, `ice:melted`, `sea:rising`, `turn:ended`, `match:over`. O controller emite `turn:timeout`.
+Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `terrain:changed`, `terrain:scorch`, `match:start`, `shot:fired`, `shot:launched`, `shot:exploded`, `shot:drilled`, `water:splash`, `player:hurt`, `player:killed`, `player:teleported`, `crate:dropped`, `crate:collected`, `status:applied`, `status:burnTick`, `combo`, `ice:platform`, `ice:melted`, `sea:rising`, `turn:begin`, `turn:ended`, `match:over`. O controller emite `turn:timeout`.
 
 ### Coordenadas e unidades
 
@@ -64,12 +71,15 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 ## Fases (`game.phase`)
 
-- Fora da partida: `menu` → `diff` (dificuldade da CPU) → `loadout` (equipamento) → partida; no online, `loadout` → `lobby` (fila).
+- Fora da partida: `login` (formulário HTML) → `menu` → `diff` (dificuldade da CPU) → `loadout` (equipamento) → partida; no online, `loadout` → `lobby` (fila).
 - Na partida: `banner` (aviso de vez, 60 frames) → `aim` (andar/mirar) → `charging` (segurando Espaço) → `flying` (tiro no ar e 2 s de reposicionamento) → `settle` (espera todos pararem) → `endTurn()` → próximo `banner`, ou `over`.
 - "Rodada" é o turno de **um** jogador; `game.turnNo` começa em 1.
 
 ## Regras atuais (valores em `config.js`)
 
+- **Controles:** teclado e mouse fazem as mesmas coisas.
+  - Teclado: setas andam e miram, Espaço (segurar e soltar) atira, 1 a 3 escolhem a arma, 0 abre as instruções.
+  - Mouse: o cano segue o cursor (congelado gira na metade da velocidade), segurar e soltar o clique atira, clicar no slot escolhe a arma, e o arsenal é clicável.
 - **Tempo:** 25 s por rodada. Depois de atirar, o jogador tem 2 s para andar sem gastar fôlego. Andar normalmente gasta a barra de fôlego.
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
 - **Explosões:** abrem cratera, causam dano que cai com a distância e empurram (`KNOCK`). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
@@ -83,10 +93,33 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - No mapa: o fogo deixa chamas na grama (`game.flames`), e o gelo que cai no mar vira plataforma (`game.icePlatforms`, sólido marcado na máscara `ice` do terreno).
 - **Progressão:** níveis de 1 a 12. Do nível 1 para o 2 são 150 XP, e cada nível seguinte pede +50. O XP vem de jogar, dano (até 50), vitória, inimigo no mar e combinações (`XP`).
   - Só conta nos modos contra CPU (jogador 1) e online (você); no 2 jogadores local não conta.
-  - Fica salvo por navegador em `localStorage` (`duelo-de-artilharia:perfil`).
+  - Fica salvo na **conta** do usuário, no servidor (ver "Contas e login").
 - **CPU:** `LEVELS` = Fácil, Médio, Difícil e Expert.
   - `hit` é a chance de mirar um tiro certeiro (20/35/55/80%, definida pelo usuário; não aparece na tela). `level` são as armas que ela leva, `wind` é quanto do vento ela considera ao errar, e `xp` é o multiplicador de XP.
   - A Expert busca combinações. A CPU só usa armas cuja trajetória sabe simular (`CPU_WEAPONS`).
+
+## Contas e login
+
+- É obrigatório entrar numa conta para jogar. Cada conta tem seu próprio XP e arsenal, salvos no servidor, e o nome dela aparece na partida (no online, os dois nomes).
+- **API** (`server.py`, JSON):
+  - `POST /api/register` e `POST /api/login` com `{username, password}`
+  - `POST /api/logout`
+  - `GET /api/me`
+  - `POST /api/profile` com `{loadout}`
+  - `POST /api/xp` com `{gain}`
+  - As respostas de perfil vêm como `{username, xp, loadout}`.
+- **Segurança:**
+  - Senhas com PBKDF2-SHA256 (200 mil iterações), salt por usuário e comparação em tempo constante. O hash roda numa thread para não travar o jogo dos outros.
+  - O token de sessão é aleatório e vai num cookie `HttpOnly; SameSite=Strict` de 30 dias. No banco fica só o hash dele.
+  - Login limitado a 10 erros em 5 min por IP. Usuário inexistente também calcula hash, para não revelar quem existe.
+  - Corpo das requisições limitado a 10 KB. O WebSocket recusa `Origin` de outro site.
+- **Validação no servidor:**
+  - usuário com 3 a 16 caracteres (`A-Z a-z 0-9 _`), sem diferenciar maiúsculas
+  - senha com 6 a 128 caracteres
+  - o arsenal só aceita armas liberadas no nível da conta, sem repetição, até 3
+- **Limitação conhecida:** o XP é calculado no navegador e só tem um teto por partida (`MAX_XP_PER_MATCH = 400`). Um jogador mal-intencionado ainda consegue inflar o próprio XP, porque o servidor não simula as partidas.
+- **Regras repetidas no Python:** `accounts.py` repete os níveis das armas e a fórmula de XP para validar. Se mudar `WEAPONS`, `XP` ou `MAX_LEVEL` no `config.js`, mude lá também.
+- **Fila online:** exige login, e o servidor responde `{t:'error'}` para quem não está logado. Depois de entrar ou sair da conta, o cliente reconecta o WebSocket (`reconnect()`) para o servidor saber quem é.
 
 ## Online: cuidados obrigatórios
 
@@ -98,8 +131,8 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - Efeitos visuais podem usar `Math.random()` à vontade, porque ficam na view.
 - **Mensagens do servidor:**
   - o cliente envia `join`, `leave` e `quit`
-  - o servidor envia `count`, `wait`, `start {you, id}` e `left`
-  - repassadas entre os jogadores: `hello {loadout}` (o convidado manda o equipamento), `init {seed, loadouts}` (o anfitrião, jogador 0, cria a partida), `rematch`, `s`, `fire`, `timeout`, `pick`, `turn` e `over`
+  - o servidor envia `count`, `wait`, `start {you, id, names}`, `left` e `error {msg}`
+  - repassadas entre os jogadores: `hello {loadout}` (o convidado manda o equipamento), `init {seed, loadouts, names}` (o anfitrião, jogador 0, cria a partida), `rematch`, `s`, `fire`, `timeout`, `pick`, `turn` e `over`
 - **Coisas decididas só pela autoridade:** coleta de caixa e contato com chamas (`canCollect`). Ao mudar uma regra, confira se ela roda nas duas máquinas ou só na da autoridade, e se o resultado entra no estado sincronizado no fim do turno.
 - **Ao mudar o protocolo,** mexa em `controller/network.js` e, se for mensagem de controle, também em `server.py`.
 
@@ -117,7 +150,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
   - `jogo.start('2p', [['fire','ice'], ['grenade']])`: inicia com equipamentos
   - `jogo.step()`: avança 1 frame
   - `jogo.render()`: desenha
-  - `jogo.setXp(5000)`: perfil no nível 12
+  - `jogo.setXp(5000)`: nível 12 só nesta aba, sem salvar na conta
 - Os módulos podem ser importados no console para testes, por exemplo `await import('/js/model/weapons.js')`. É a mesma instância que o jogo usa.
 - Testes automáticos sem navegador visível: um WKWebView controlado por Swift (`swiftc`), que roda JS assíncrono na página e exporta `canvas.toDataURL()`. Com duas WKWebViews dá para testar o online entre duas páginas conectadas ao servidor. Fora da tela o `requestAnimationFrame` não roda, então avance o jogo com `jogo.step()`.
 - Para testar o servidor, use clientes WebSocket simples em Python. Antes, confira se a fila está vazia (`count`), para não parear com um jogador real.

@@ -5,6 +5,7 @@ import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
+import { LOADOUT, HUD_SLOT } from './layout.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -100,7 +101,7 @@ function drawHud(p) {
 
   const locked = !!p.status.shock;   // eletrificado: sem armas especiais
   for (let i = 0; i < MAX_EQUIP; i++) {
-    const id = p.loadout[i], x = 480 + i * 170, w = 166;
+    const id = p.loadout[i], { x, w } = HUD_SLOT(i);
     const sel = id && game.item === id, has = id && p.items[id] > 0 && !locked;
     panel(x, by, w, 56, sel ? UI.teal : UI.gold);
     if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, w - 8, 48); }
@@ -116,9 +117,9 @@ const HELP = [
   { s: 'INSTRUÇÕES', size: 24, c: UI.gold },
   { s: 'setas esquerda/direita: andar · cima/baixo: ângulo' },
   { s: 'segure ESPAÇO para carregar a força e solte para atirar' },
+  { s: 'mouse: o cano segue o cursor · segure o clique e solte para atirar' },
   { s: 'após atirar: 2 s para se reposicionar com as setas' },
-  { s: '1 2 3: armas equipadas (antes da partida, até 3)' },
-  { s: 'o tiro normal está sempre disponível' },
+  { s: '1 2 3 ou clique no slot: armas equipadas · tiro normal sempre livre' },
   { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1' },
   { s: 'combinações: gelo+fogo, fogo+gelo, gelo+raio, fogo+raio' },
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
@@ -145,19 +146,24 @@ function drawLoadout() {
   txt('EQUIPAMENTO  ·  ' + who, 500, 56, 24, UI.gold, 'center');
   txt(levelLine(), 500, 86, 14, UI.green, 'center');
   WEAPON_IDS.forEach((id, i) => {
-    const W = WEAPONS[id], x = 54 + (i % 5) * 180, y = 106 + Math.floor(i / 5) * 150, w = 172, h = 142;
+    const W = WEAPONS[id], { x, y, w, h } = LOADOUT.card(i);
     const open = W.level <= lv, picked = L.picks.includes(id), cur = L.cursor === i;
-    panel(x, y, w, h, cur ? UI.yellow : picked ? UI.teal : UI.gold);
+    panel(x, y, w, h, cur ? '#ffffff' : picked ? UI.teal : UI.gold);
     if (picked) { ctx.fillStyle = 'rgba(142,230,255,.16)'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8); }
+    if (cur) { ctx.fillStyle = 'rgba(255,255,255,.08)'; ctx.fillRect(x + 4, y + 4, w - 8, h - 8); }  // arma sob o cursor
     weaponIcon(id, x + w / 2, y + 46, !open);
     txt(W.name, x + w / 2, y + 86, 12, open ? UI.text : UI.dim, 'center');
     txt(open ? '×' + W.ammo + ' por partida' : 'nível ' + W.level, x + w / 2, y + 108, 12, open ? UI.muted : UI.dim, 'center');
     if (picked) txt('EQUIPADA ' + (L.picks.indexOf(id) + 1), x + w / 2, y + 128, 12, UI.teal, 'center');
   });
   const W = WEAPONS[WEAPON_IDS[L.cursor]];
-  txt(W.level <= lv ? W.name + ': ' + W.desc : `${W.name}: libera no nível ${W.level}`, 500, 420, 14, UI.text, 'center');
-  txt(`equipadas ${L.picks.length}/${MAX_EQUIP}  ·  o tiro normal está sempre disponível`, 500, 448, 14, UI.muted, 'center');
-  txt('setas: escolher  ·  ESPAÇO: equipar  ·  ENTER: ' + (L.next === '2p' && L.who === 0 ? 'próximo jogador' : 'começar') + '  ·  Esc: voltar', 500, 504, 14, UI.teal, 'center');
+  txt(W.level <= lv ? W.name + ': ' + W.desc : `${W.name}: libera no nível ${W.level}`, 500, 410, 14, UI.text, 'center');
+  txt(`equipadas ${L.picks.length}/${MAX_EQUIP}  ·  o tiro normal está sempre disponível`, 500, 434, 12, UI.muted, 'center');
+  // botões (clicáveis; Esc e Enter fazem o mesmo)
+  const btn = (r, label, border) => { panel(r.x, r.y, r.w, r.h, border); txt(label, r.x + r.w / 2, r.y + r.h / 2, 16, border, 'center'); };
+  btn(LOADOUT.back, 'VOLTAR', UI.muted);
+  btn(LOADOUT.ok, L.next === '2p' && L.who === 0 ? 'PRÓXIMO' : 'COMEÇAR', UI.teal);
+  txt('clique ou ESPAÇO para equipar  ·  setas: escolher  ·  ENTER: confirmar  ·  Esc: voltar', 500, 514, 12, UI.muted, 'center');
 }
 
 // resultado de XP no fim da partida
@@ -174,8 +180,16 @@ function xpLines() {
 
 export function drawOverlay() {
   const ph = game.phase;
-  if (ph === 'menu') {
-    const L = [{ s: 'DUELO DE ARTILHARIA', size: 32, c: UI.gold }, { s: levelLine(), c: UI.green }, { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal }, { s: '[0] instruções', c: UI.muted }, { s: netLine(), c: UI.green }];
+  if (ph === 'login') {
+    // o formulário HTML fica por cima; aqui só o cenário de fundo
+  } else if (ph === 'menu') {
+    const L = [
+      { s: 'DUELO DE ARTILHARIA', size: 32, c: UI.gold },
+      { s: `${ui.user || ''}   ·   ${levelLine()}`, c: UI.green },
+      { s: '[1] CPU   [2] 2 jogadores   [3] online', c: UI.teal },
+      { s: '[0] instruções   ·   [4] sair da conta', c: UI.muted },
+      { s: netLine(), c: UI.green },
+    ];
     if (ui.msg) L.push({ s: ui.msg, c: UI.pink });
     centerPanel(L, 760);
   } else if (ph === 'diff') {

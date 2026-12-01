@@ -4,15 +4,19 @@ import { game } from './model/state.js';
 import { newWorld } from './model/match.js';
 import { initView, tickView, render } from './view/renderer.js';
 import { bindInput } from './controller/input.js';
-import { update, onKeyDown, onKeyUp, isPaused, startGame } from './controller/game.js';
+import { update, onKeyDown, onKeyUp, onMouseMove, onMouseDown, onMouseUp, isPaused, startGame } from './controller/game.js';
+import { bindMouse } from './controller/mouse.js';
 import { connect } from './controller/network.js';
-import { loadProfile, setXp, profile } from './controller/profile.js';
+import { setXp, profile } from './controller/profile.js';
+import { initAuth } from './controller/auth.js';
 
-loadProfile();
+game.phase = 'login';   // até o servidor responder se já existe sessão
 initView(document.getElementById('game'));
 bindInput({ down: onKeyDown, up: onKeyUp });
+bindMouse(document.getElementById('game'), { move: onMouseMove, down: onMouseDown, up: onMouseUp });
 newWorld();   // cenário de fundo do menu
 connect();
+initAuth();   // sessão existente → menu; senão → formulário de login
 
 const STEP = 1000 / FPS;
 let last = performance.now(), acc = 0;

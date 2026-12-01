@@ -17,14 +17,14 @@ export function newWorld(seed = (Math.random() * 1e9) | 0) {
   genTerrain(game.rng);
 }
 
-// loadouts = [armas do jogador 1, armas do jogador 2]
-export function startMatch(mode, seed, loadouts = [[], []]) {
+// loadouts = [armas do jogador 1, armas do jogador 2]; names = nomes (contas) de cada um, se houver
+export function startMatch(mode, seed, loadouts = [[], []], names = []) {
   game.mode = mode;
   newWorld(seed);
   const r = game.rng;
   game.players = [
-    makePlayer('Jogador 1', 0, r(70, 170), 1, false, loadouts[0]),
-    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu', loadouts[1]),
+    makePlayer(names[0] || 'Jogador 1', 0, r(70, 170), 1, false, loadouts[0]),
+    makePlayer(mode === 'cpu' ? 'CPU ' + LEVELS[game.cpuLevel].n : names[1] || 'Jogador 2', 1, r(830, 930), -1, mode === 'cpu', loadouts[1]),
   ];
   game.players.forEach(dropToGround);
   Object.assign(game, {
@@ -53,6 +53,7 @@ export function beginTurn(i, w, drop) {
   if (sd > 0) { game.seaTarget = Math.max(SEA_MIN, SEA_Y0 - sd * SEA_RISE); emit('sea:rising', { first: sd === 1 }); }
   turnStartEffects(p);   // queimadura tira vida no início do turno de quem está queimando
   game.phase = 'banner'; game.bannerT = BANNER_TIME;
+  emit('turn:begin', { p });
 }
 
 // fecha a rodada: decide vencedor ou passa a vez (só quem tem autoridade chama isto)

@@ -1,10 +1,16 @@
-/* Layout: só o canvas do jogo (mundo em 500x280 px ampliado 2x), ocupando ~90% da tela e centralizado.
+/* Layout: o canvas do jogo (mundo em 500x280 px ampliado 2x) ocupa ~90% da tela, centralizado.
+   O login é um formulário HTML por cima do canvas, no mesmo estilo dos painéis do jogo.
    Tema: pixel art inspirado em Sea of Stars — pôr do sol dourado, mar turquesa, painéis azul-noite com moldura dourada. */
 :root {
   --bg: #0b1030;
+  --panel: #101a44;
   --gold: #f2cf7a;
   --line: #3c4a86;
   --focus: #7ee8e0;
+  --text: #fff6e0;
+  --muted: #a8bce6;
+  --pink: #ff9ec0;
+  --pixel: "Silkscreen", ui-monospace, Menlo, monospace;
   color-scheme: dark;
 }
 
@@ -21,10 +27,16 @@ body {
   overflow: hidden;
 }
 
-canvas {
+.tela {
+  position: relative;
   width: min(90vw, calc(90vh * 1000 / 560));
+}
+
+canvas {
+  width: 100%;
   height: auto;
   display: block;
+  box-sizing: border-box;
   background: #000;
   outline: none;
   touch-action: none;
@@ -35,4 +47,108 @@ canvas {
 
 canvas:focus-visible {
   box-shadow: 0 0 0 4px var(--bg), 0 0 0 6px var(--focus);
+}
+
+/* ---------- login ---------- */
+.login {
+  position: absolute;
+  inset: 4px;
+  display: grid;
+  place-items: center;
+  background: rgba(11, 16, 48, .55);
+}
+
+.login[hidden] {
+  display: none;
+}
+
+.login-painel {
+  width: min(380px, 86%);
+  padding: 24px 28px;
+  background: var(--panel);
+  border: 3px solid var(--gold);
+  box-shadow: 0 0 0 3px var(--bg), 0 0 0 5px var(--line);
+  color: var(--text);
+  font-family: var(--pixel);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.login-painel h1 {
+  margin: 0;
+  font-size: 20px;
+  color: var(--gold);
+  text-align: center;
+  letter-spacing: .04em;
+}
+
+.login-sub {
+  margin: 0 0 4px;
+  font-size: 11px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.login-painel label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.login-painel input {
+  font: 14px var(--pixel);
+  color: var(--text);
+  background: var(--bg);
+  border: 2px solid var(--line);
+  padding: 8px 10px;
+}
+
+.login-painel input:focus-visible {
+  outline: none;
+  border-color: var(--focus);
+}
+
+.login-erro {
+  min-height: 1.2em;
+  margin: 0;
+  font-size: 11px;
+  color: var(--pink);
+}
+
+.login-botoes {
+  display: flex;
+  gap: 10px;
+}
+
+.login-botoes button {
+  flex: 1;
+  font: 13px var(--pixel);
+  color: var(--bg);
+  background: var(--focus);
+  border: 2px solid var(--focus);
+  padding: 9px 8px;
+  cursor: pointer;
+}
+
+.login-botoes button.secundario {
+  color: var(--text);
+  background: transparent;
+  border-color: var(--gold);
+}
+
+.login-botoes button:hover {
+  filter: brightness(1.12);
+}
+
+.login-botoes button:focus-visible {
+  outline: 2px solid var(--text);
+  outline-offset: 2px;
+}
+
+.login-botoes button:disabled {
+  opacity: .5;
+  cursor: wait;
 }

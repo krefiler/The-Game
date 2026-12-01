@@ -8,13 +8,14 @@ Jogo de artilharia em turnos (pixel art), com modos contra CPU, 2 jogadores no m
 python3 server.py          # porta 8000 (ou: python3 server.py 9000)
 ```
 
-Abra `http://127.0.0.1:8000/`. Em outras máquinas da mesma rede, use o IP que o servidor mostra ao iniciar.
+Abra `http://127.0.0.1:8000/` e crie uma conta (cada conta guarda seu nível e seu arsenal no servidor, em `data/contas.db`). Em outras máquinas da mesma rede, use o IP que o servidor mostra ao iniciar.
 O jogo usa módulos JavaScript, então precisa ser aberto pelo servidor (abrir o `index.html` direto do disco não funciona).
 
 ## Estrutura (MVC)
 
 ```
-server.py                 servidor HTTP (serve só public/) + WebSocket (fila, sessões, repasse de mensagens)
+server.py                 servidor HTTP (serve só public/) + API de contas + WebSocket (fila, sessões, repasse)
+accounts.py               contas: cadastro, login, sessões, XP e arsenal (SQLite em data/)
 public/
   index.html              página (só o canvas)
   css/style.css
@@ -43,13 +44,17 @@ public/
       fx.js               partículas, clarões e textos flutuantes
       hud.js              HUD, menus e instruções
       screen.js           texto e painéis da interface
+      layout.js           posições dos botões e slots clicáveis
       sprites.js, palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
       input.js            teclado
+      mouse.js            mouse/toque: mira, tiro e cliques no arsenal e no HUD
       cpu.js              executa a jogada planejada pela CPU
       network.js          online: fila, troca de equipamento, sincronização de turnos
-      profile.js          XP e último equipamento, salvos no navegador (localStorage)
+      auth.js             login, cadastro e sair
+      api.js              chamadas para /api/* do servidor
+      profile.js          XP e arsenal do usuário logado (salvos na conta)
 ```
 
 ### Como as camadas conversam
@@ -68,8 +73,9 @@ public/
 | mudar a progressão | `config.js` (`XP`, `MAX_LEVEL`) e `model/progress.js` |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
-| mudar controles | `controller/game.js` |
+| mudar controles | `controller/game.js` (teclado e mouse), `view/layout.js` (onde ficam os clicáveis) |
 | mudar o protocolo online | `controller/network.js` e `server.py` |
+| mudar contas/login | `accounts.py`, `server.py` (rotas `/api/*`), `controller/auth.js`, `view/loginView.js` |
 
 ### Depuração
 
@@ -77,4 +83,4 @@ No console do navegador existe `jogo`:
 
 - `jogo.game` mostra o estado da partida
 - `jogo.start('2p', [['fire','ice'], ['grenade']])` inicia uma partida com esses equipamentos
-- `jogo.setXp(5000)` muda o XP do perfil (5000 = nível 12, tudo liberado)
+- `jogo.setXp(5000)` muda o XP nesta aba (5000 = nível 12, tudo liberado), sem salvar na conta

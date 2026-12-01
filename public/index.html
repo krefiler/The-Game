@@ -10,8 +10,30 @@
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <!-- Todo o jogo (cenário, HUD, menus e instruções) é desenhado neste canvas. Código em js/ (model, view, controller). -->
-  <canvas id="game" width="1000" height="560" tabindex="0" aria-label="Duelo de Artilharia. Aperte 0 para ver as instruções."></canvas>
+  <main class="tela">
+    <!-- O jogo (cenário, HUD, menus e instruções) é desenhado neste canvas. Código em js/ (model, view, controller). -->
+    <canvas id="game" width="1000" height="560" tabindex="0" aria-label="Duelo de Artilharia. Aperte 0 para ver as instruções."></canvas>
+
+    <!-- Login: formulário HTML por cima do canvas (digitar texto no canvas não seria acessível) -->
+    <div id="login" class="login" hidden>
+      <form id="login-form" class="login-painel">
+        <h1>Duelo de Artilharia</h1>
+        <p class="login-sub">Entre para salvar seu nível e seu arsenal</p>
+        <label>Usuário
+          <input name="username" autocomplete="username" required minlength="3" maxlength="16" pattern="[A-Za-z0-9_]+"
+                 title="3 a 16 letras, números ou _" spellcheck="false" autocapitalize="off">
+        </label>
+        <label>Senha
+          <input name="password" type="password" autocomplete="current-password" required minlength="6" maxlength="128">
+        </label>
+        <p class="login-erro" role="alert" aria-live="polite"></p>
+        <div class="login-botoes">
+          <button type="submit" name="acao" value="login">Entrar</button>
+          <button type="submit" name="acao" value="register" class="secundario">Criar conta</button>
+        </div>
+      </form>
+    </div>
+  </main>
   <script type="module" src="js/main.js"></script>
 </body>
 </html>

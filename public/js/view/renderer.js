@@ -1,7 +1,7 @@
 import { W, H } from '../config.js';
 import { rnd } from '../core/math.js';
 import { on } from '../core/events.js';
-import { game, inMatch } from '../model/state.js';
+import { game, ui, inMatch } from '../model/state.js';
 import { BW, BH, buf, bc, clock, setHashSeed } from './pixels.js';
 import { UI } from './palette.js';
 import { genBackground, animateBackground, drawSky, drawMotes } from './background.js';
@@ -59,5 +59,6 @@ export function render() {
   ctx.drawImage(buf, 0, 0, BW, BH, sx, sy, W, H);
   drawTexts(txt, ctx);
   drawOverlay();
-  if (document.activeElement !== canvas) txt('clique no jogo para usar o teclado', 500, 470, 16, UI.yellow, 'center');
+  canvas.style.cursor = ui.cursor || 'default';
+  if (document.activeElement !== canvas && game.phase !== 'login') txt('clique no jogo para usar o teclado', 500, 470, 16, UI.yellow, 'center');
 }

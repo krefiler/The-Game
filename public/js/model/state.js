@@ -3,7 +3,7 @@ import { SEA_Y0 } from '../config.js';
 // Estado da partida (só dados). As regras que mudam este estado ficam nos outros módulos do model.
 export const game = {
   mode: 'cpu',      // 'cpu' | '2p' | 'online'
-  // 'menu' | 'diff' | 'loadout' | 'lobby'               → telas fora da partida
+  // 'login' | 'menu' | 'diff' | 'loadout' | 'lobby'     → telas fora da partida
   // 'banner' | 'aim' | 'charging' | 'flying' | 'settle' | 'over' → fases da partida
   phase: 'menu',
   seed: 1,
@@ -30,6 +30,7 @@ export const session = {
   me: -1,           // meu índice na partida online
   id: '',           // uuid da sessão
   counts: null,     // {online, queue, playing} vindos do servidor
+  names: [],        // nomes das contas na partida online
 };
 
 // Estado da interface (lido pela view, alterado pelos controllers)
@@ -38,13 +39,15 @@ export const ui = {
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
   loadout: null,    // tela de equipamento: {who, cursor, picks, next}
   xpResult: null,   // resumo de XP do fim da partida
-  profile: null,    // {xp, level, into, need} do jogador desta máquina
+  user: null,       // nome da conta logada
+  profile: null,    // {xp, level, into, need} do usuário logado
+  cursor: 'default',// cursor do mouse sobre o canvas ('pointer' no clicável, 'crosshair' para mirar)
 };
 
 export const current = () => game.players[game.cur];
 export const isOnline = () => game.mode === 'online';
 export const remoteTurn = () => isOnline() && game.cur !== session.me;
-export const inMatch = () => !['menu', 'diff', 'loadout', 'lobby'].includes(game.phase);
+export const inMatch = () => !['login', 'menu', 'diff', 'loadout', 'lobby'].includes(game.phase);
 
 // estatística da partida para o XP (dano causado, inimigos no mar, combinações)
 export function addStat(p, key, n = 1) {

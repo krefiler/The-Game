@@ -13,7 +13,7 @@ export function makePlayer(name, team, x, dir, cpu, loadout = []) {
     items: Object.fromEntries(loadout.map(id => [id, WEAPONS[id].ammo])),
     status: { burn: 0, frozen: 0, shock: 0, burnBy: -1 },  // turnos restantes de cada debuff
     lastHitBy: null, // quem acertou por último nesta rodada (para "derrubar no mar")
-    lastPower: null,
+    lastPower: null, lastAngle: null,   // força e ângulo do último tiro (marcas no HUD)
     trail: [],       // rastro do último tiro (desenhado pela view)
     hurt: 0,         // frames de piscada ao levar dano
     walk: 0,         // contador de passos (animação)

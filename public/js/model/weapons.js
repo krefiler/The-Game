@@ -18,7 +18,7 @@ export function launchVel(p, ang, pow) {
 // dispara a arma escolhida (game.item) com a força pow; a fase passa a 'flying'
 export function fire(p, pow) {
   emit('shot:fired', { p, x: p.x, y: p.y, dir: p.dir, angle: p.angle, pow, item: game.item });
-  p.lastPower = pow; p.trail = [];
+  p.lastPower = pow; p.lastAngle = Math.round(p.angle); p.trail = [];   // marcas do último tiro no HUD
   // arma não equipada ou sem munição (ex.: mensagem inválida da rede) vira tiro normal
   const ang = Math.round(p.angle), kind = game.item && p.items[game.item] > 0 ? game.item : null;
   if (kind) p.items[kind]--;

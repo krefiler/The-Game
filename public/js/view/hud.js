@@ -87,9 +87,7 @@ function drawHud(p) {
 
   // barra inferior: ângulo/fôlego · força · 3 armas equipadas (teclas 1–3)
   const by = 494;
-  panel(12, by, 140, 56);
-  txt('ÂNG ' + Math.round(p.angle) + '°', 26, by + 20, 16, UI.text);
-  for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
+  drawAngleDial(p, by);
 
   drawPowerBar(p, ph === 'charging' ? game.power : 0, by);
 
@@ -106,6 +104,38 @@ function drawHud(p) {
     txt(nm, x + 58, by + 22, nm.length > 8 ? 9 : 12, has ? UI.text : UI.dim);
     txt(locked ? 'bloqueada' : '×' + p.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
   }
+}
+
+/* Mostrador do ângulo (painel da esquerda, embaixo): quarto de círculo de 0° a 90° com marcas a cada 10°,
+   ponteiro no ângulo atual e marca amarela no ângulo do último tiro (p.lastAngle), para repetir ou corrigir.
+   À direita: o ângulo em número, o último ângulo e o fôlego. */
+function drawAngleDial(p, by) {
+  panel(12, by, 140, 56);
+  const cx = 22, cy = by + 48, R = 36, rad = a => a * Math.PI / 180;
+  const at = (a, r) => [Math.round(cx + Math.cos(rad(a)) * r), Math.round(cy - Math.sin(rad(a)) * r)];
+  const dot = (x, y, s, c) => { ctx.fillStyle = c; ctx.fillRect(x - (s >> 1), y - (s >> 1), s, s); };
+  // fundo do quarto de círculo, arco e marcas a cada 10° (maiores em 0, 30, 60 e 90)
+  ctx.fillStyle = 'rgba(126,232,224,.07)';
+  ctx.beginPath(); ctx.moveTo(cx, cy); ctx.arc(cx, cy, R, -Math.PI / 2, 0); ctx.closePath(); ctx.fill();
+  for (let a = 0; a <= 90; a += 3) { const [x, y] = at(a, R); dot(x, y, 2, UI.dim); }
+  for (let a = 0; a <= 90; a += 10) {
+    const big = a % 30 === 0;
+    for (let r = R - (big ? 6 : 3); r <= R; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, big ? UI.muted : UI.dim); }
+  }
+  // último ângulo: risco e triângulo amarelos na borda
+  if (p.lastAngle != null) {
+    for (let r = R - 8; r <= R + 1; r += 1.5) { const [x, y] = at(p.lastAngle, r); dot(x, y, 2, UI.yellow); }
+    const [tx, ty] = at(p.lastAngle, R + 4); dot(tx, ty, 6, UI.ink); dot(tx, ty, 4, UI.yellow);
+  }
+  // ponteiro do ângulo atual (com contorno)
+  const a = Math.max(0, Math.min(90, p.angle));
+  for (let r = 3; r <= R - 4; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 4, UI.ink); }
+  for (let r = 3; r <= R - 4; r += 1.5) { const [x, y] = at(a, r); dot(x, y, 2, UI.text); }
+  dot(cx, cy, 6, UI.ink); dot(cx, cy, 4, UI.gold);
+  // números e fôlego
+  txt(Math.round(p.angle) + '°', 106, by + 17, 16, UI.text, 'center');
+  if (p.lastAngle != null) txt('último ' + p.lastAngle + '°', 106, by + 32, 8, UI.yellow, 'center');
+  for (let i = 0; i < 16; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 6.25) ? UI.green : UI.empty; ctx.fillRect(66 + i * 5, by + 41, 4, 6); }
 }
 
 /* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
@@ -136,10 +166,11 @@ function drawPowerBar(p, shown, by) {
     const x = Math.round(x0 + FULL_POWER * k);
     ctx.fillStyle = UI.ink; ctx.fillRect(x - 2, top - 3, 4, h + 6); ctx.fillStyle = UI.yellow; ctx.fillRect(x - 1, top - 2, 2, h + 4);
   }
-  if (p.lastPower != null) { // marca da força do último tiro (triângulo sobre a barra)
-    const mx = Math.round(x0 + p.lastPower * k);
-    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 5, top - 8, 10, 4); ctx.fillRect(mx - 3, top - 4, 6, 2);
-    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 3, top - 7, 6, 2); ctx.fillRect(mx - 1, top - 5, 2, 2);
+  if (p.lastPower != null) { // marca da força do último tiro: risco na barra e triângulo logo abaixo dela
+    const mx = Math.round(x0 + p.lastPower * k), b = top + h;
+    ctx.fillStyle = 'rgba(255,216,106,.55)'; ctx.fillRect(mx - 1, top, 2, h);
+    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 3, b + 1, 6, 2); ctx.fillRect(mx - 5, b + 3, 10, 4);
+    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 1, b + 2, 2, 2); ctx.fillRect(mx - 3, b + 4, 6, 2);
   }
 }
 

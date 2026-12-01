@@ -8,8 +8,15 @@ export const FPS = 60;
 export let W = 1000, H = 560;
 export function setWorldSize(w, h) { W = w; H = h; }
 
-// física dos tiros (VMAX = velocidade com força 100; no plano e sem vento alcança ~16 de distância)
-export const GRAVITY = 0.25, VMAX = 20, WIND_K = 0.0045, SUB = 6;
+/* física dos tiros (VMAX = velocidade com força 100; WIND_K = empurrão do vento por ponto)
+   Ajustados juntos para valer a fórmula da força cheia:
+     força 100  →  ângulo = 90 − distância + vento a favor   (distância na régua; 1 grau por ponto de vento)
+   "vento a favor" = vento no sentido para onde o jogador está virado (contra = negativo).
+   Em chão plano, distância 5 a 14: erro mediano ~24 px (o raio de dano do tiro normal é 40). Desnível entre
+   os jogadores e ilhas no caminho do arco pedem ajuste fino do jogador, como em todo jogo do gênero.
+   Mudou GRAVITY, VMAX, WIND_K ou RULER.unit? Refaça o ajuste, senão a fórmula deixa de valer. */
+export const GRAVITY = 0.25, VMAX = 26.95, WIND_K = 0.0042, SUB = 6;
+export const POWER_HOLD = 24;    // frames em que a força para no 100 antes de voltar (dá para soltar na força cheia)
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada
@@ -34,9 +41,9 @@ export const MAPS = [
   { id: 'skies',       name: 'Ilhas do Céu',     w: 2000, h: 860 },
 ];
 
-// régua do mini mapa: 1 unidade de distância = RULER.unit px, marcas de 1 a RULER.marks
-// (10 unidades = uma tela de largura)
-export const RULER = { unit: 100, marks: 10 };
+// réguas de distância: 1 unidade = RULER.unit px (10 unidades = uma tela de largura)
+// marks = marcas no mini mapa (1 a 10); screenMarks = marcas na régua da tela, que anda com o mapa
+export const RULER = { unit: 100, marks: 10, screenMarks: 20 };
 
 // queda e empurrão
 export const FALL_SAFE = 7, FALL_DMG = 6;  // acima desta velocidade de impacto, FALL_DMG de dano por unidade

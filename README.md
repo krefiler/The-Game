@@ -11,6 +11,19 @@ python3 server.py          # porta 8000 (ou: python3 server.py 9000)
 Abra `http://127.0.0.1:8000/`. Em outras máquinas da mesma rede, use o IP que o servidor mostra ao iniciar.
 O jogo usa módulos JavaScript, então precisa ser aberto pelo servidor (abrir o `index.html` direto do disco não funciona).
 
+## Mirar com força cheia
+
+Com a força em 100 (a barra para um instante no máximo e pisca MÁX!):
+
+```
+ângulo = 90 − distância + vento a favor
+```
+
+- **distância**: lida na régua (mini mapa ou régua da tela; o mini mapa mostra `ALVO 7,4`). 1 unidade = 100 px, 10 = uma tela.
+- **vento a favor**: o número do vento, positivo se sopra para onde você está virado e negativo se for contra (o painel do vento mostra `a favor +3` / `contra −3`).
+- Em chão plano o erro fica em ~25 px. Desnível entre os jogadores e ilhas no caminho do arco pedem ajuste fino.
+- `GRAVITY`, `VMAX`, `WIND_K` e `RULER.unit` (em `config.js`) foram calibrados juntos para isso: mudou um, refaça a calibração.
+
 ## Estrutura (MVC)
 
 ```
@@ -44,8 +57,8 @@ public/
       fx.js               partículas, clarões e textos flutuantes
       hud.js              HUD, menus e instruções
       screen.js           texto e painéis da interface
-      camera.js           câmera que segue o tiro e o jogador (W A S D olha o mapa)
-      minimap.js          mini mapa com régua de distância de 1 a 10
+      camera.js           câmera que segue o tiro e o jogador (arrastar a tela, W A S D ou clique no mini mapa movem a vista)
+      minimap.js          mini mapa com régua de 1 a 10 e régua na tela que anda com o mapa
       sprites.js, palette.js, pixels.js
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local

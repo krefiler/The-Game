@@ -45,7 +45,7 @@ public/js/
     renderer.js           monta o quadro; tickView() anima a view
     pixels.js             buffer do mundo (W/2 x H/2), vista 500x280 ampliada 2x, hash, Bayer, fillCircle
     camera.js             câmera: segue tiro/jogador, vista livre (ui.look), passeio no menu
-    minimap.js            mini mapa + régua de distância 1 a 10 + distância até o alvo
+    minimap.js            mini mapa + régua 1 a 10 + régua na tela (anda com o mapa) + distância até o alvo; minimapToWorld para cliques
     background.js, terrainView.js, sea.js, entities.js, fx.js, hud.js, screen.js, sprites.js, palette.js
   controller/
     game.js               fases da rodada, menus, tela de equipamento, XP no fim, controle humano
@@ -79,6 +79,8 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
 - **Explosões:** abrem cratera, causam dano que cai com a distância e empurram (`KNOCK`). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
 - **Suprimentos:** caem na rodada 8 e depois a cada 3. Cada caixa dá +1 munição de uma arma equipada, sorteando o slot quando a caixa é criada.
+- **Força cheia (estilo do gênero):** com força 100, `ângulo = 90 − distância + vento a favor` acerta (erro ~25 px em chão plano, distância 5–14). `GRAVITY`, `VMAX` (26,95), `WIND_K` (0,0042) e `RULER.unit` (100) foram calibrados juntos por simulação; mudou um, recalibre. A barra de força para `POWER_HOLD` frames no 100 (eletrificado não para).
+- **Vista:** arrastar a tela, W A S D ou clicar/arrastar no mini mapa ligam `ui.look` (vista livre); atirar, andar ou trocar de vez volta à câmera automática.
 - **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada (no máximo `SEA_RISE_MAX`). O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
 - **Arsenal:** são 10 armas (`WEAPONS`: id, nome, munição, nível que libera). O jogador equipa até 3 antes da partida e usa as teclas 1 a 3. O tiro normal é sempre livre.
   - ids: `triple`, `double`, `grenade`, `fire`, `drill`, `ice`, `frag`, `lightning`, `tele`, `bomb`

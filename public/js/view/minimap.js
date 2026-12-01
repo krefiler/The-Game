@@ -1,11 +1,11 @@
 import { W, H, SCREEN_W, SCREEN_H, RULER } from '../config.js';
 import { on } from '../core/events.js';
-import { game, current } from '../model/state.js';
+import { game, current, inMatch } from '../model/state.js';
 import { solidAt, iceAt } from '../model/terrain.js';
 import { clock } from './pixels.js';
 import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel } from './screen.js';
-import { cam } from './camera.js';
+import { cam, camBX } from './camera.js';
 
 /* Mini mapa (canto superior direito): o mapa inteiro em miniatura, com jogadores, caixas, tiros
    e o retângulo do que aparece na tela. Embaixo, a régua de distância de 1 a 10 sai do jogador da vez
@@ -87,6 +87,48 @@ export function drawMinimap() {
   }
 
   drawRuler(p, foe, x0, y0, h, mx);
+}
+
+// ponto do mundo sob (sx, sy) da tela, se cair no mini mapa (clamp: aceita fora, preso à borda — para arrastar)
+export function minimapToWorld(sx, sy, clampIt = false) {
+  if (!inMatch() || game.phase === 'over') return null;
+  const h = mh(), x0 = PX + 12, y0 = PY + 30;
+  let u = (sx - x0) / MW, v = (sy - y0) / h;
+  if (!clampIt && (u < 0 || u > 1 || v < 0 || v > 1)) return null;
+  u = Math.max(0, Math.min(1, u)); v = Math.max(0, Math.min(1, v));
+  return { x: u * W, y: v * H };
+}
+
+/* Régua na tela (logo acima da barra de baixo): marcas a cada RULER.unit px a partir do jogador da vez,
+   para o lado em que ele está virado. Ela anda junto com o mapa: arraste a tela (ou W A S D) até o inimigo
+   e leia a distância. O inimigo ganha uma marca com a distância exata. */
+export function drawScreenRuler() {
+  const p = current();
+  if (!p || !p.alive) return;
+  const ox = camBX() * 2, y = 484, dir = p.dir || 1, sx = wx => Math.round(wx - ox);
+  const a = sx(p.x), b = sx(Math.max(0, Math.min(W, p.x + dir * RULER.screenMarks * RULER.unit)));
+  const l = Math.max(0, Math.min(a, b)), r = Math.min(SCREEN_W, Math.max(a, b));
+  if (r > l) { ctx.fillStyle = UI.ink; ctx.fillRect(l, y - 2, r - l, 6); ctx.fillStyle = UI.gold; ctx.fillRect(l, y, r - l, 2); }
+  if (a >= 0 && a <= SCREEN_W) { ctx.fillStyle = UI.ink; ctx.fillRect(a - 3, y - 12, 6, 18); ctx.fillStyle = UI.text; ctx.fillRect(a - 1, y - 10, 2, 14); }
+  for (let i = 1; i <= RULER.screenMarks; i++) {
+    const wx = p.x + dir * i * RULER.unit;
+    if (wx < 0 || wx > W) break;
+    const x = sx(wx); if (x < -10 || x > SCREEN_W + 10) continue;
+    const big = i % 5 === 0;
+    ctx.fillStyle = UI.ink; ctx.fillRect(x - (big ? 3 : 2), y - (big ? 12 : 8), big ? 6 : 4, big ? 18 : 12);
+    ctx.fillStyle = big ? UI.yellow : UI.gold; ctx.fillRect(x - (big ? 1 : 0), y - (big ? 10 : 6), big ? 2 : 1, big ? 14 : 8);
+    txt(String(i), x, y - 20, big ? 14 : 12, big ? UI.yellow : UI.text, 'center');
+  }
+  const foe = nearestEnemy(p);
+  if (foe) {
+    const fx = sx(foe.x);
+    if (fx >= 0 && fx <= SCREEN_W) {
+      const c = TEAMS[foe.team].main;
+      ctx.fillStyle = UI.ink; ctx.fillRect(fx - 8, y - 46, 16, 6); ctx.fillRect(fx - 6, y - 40, 12, 4); ctx.fillRect(fx - 4, y - 36, 8, 4);
+      ctx.fillStyle = c; ctx.fillRect(fx - 6, y - 44, 12, 4); ctx.fillRect(fx - 4, y - 40, 8, 2); ctx.fillRect(fx - 2, y - 38, 4, 2);
+      txt(fmt(Math.abs(foe.x - p.x) / RULER.unit), fx, y - 58, 14, c, 'center');
+    }
+  }
 }
 
 // régua de 1 a 10 a partir do jogador da vez, para o lado em que ele está virado

@@ -14,6 +14,7 @@ export const game = {
   wind: 0,
   timer: 0,         // segundos restantes da rodada
   power: 0, powerDir: 1,
+  powerHold: 0,     // frames que a força ainda fica parada no 100
   item: null,       // id da arma escolhida para o próximo tiro (null = tiro normal)
   bannerT: 0, settleT: 0, repoT: 0,
   projectiles: [], pending: [], crates: [],

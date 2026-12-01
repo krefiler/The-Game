@@ -27,7 +27,7 @@ const bestOf = cands => cands.reduce((x, y) => y.d < x.d ? y : x);
 
 function scan(p, t, windMul) {
   const cands = [];
-  for (let a = 10; a <= 85; a += 5) for (let pw = 20; pw <= 100; pw += 2) cands.push({ d: simulate(p, a, pw, t, windMul), a, pw });
+  for (let a = 10; a <= 85; a += 5) for (let pw = 20; pw <= 100; pw += 1) cands.push({ d: simulate(p, a, pw, t, windMul), a, pw });
   return cands;
 }
 

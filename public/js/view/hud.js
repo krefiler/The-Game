@@ -5,7 +5,7 @@ import { TEAMS, UI } from './palette.js';
 import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
-import { drawMinimap } from './minimap.js';
+import { drawMinimap, drawScreenRuler } from './minimap.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -68,11 +68,14 @@ function drawHud(p) {
   panel(756, 10, 138, 48, sudden ? UI.teal : UI.gold);
   txt('RODADA ' + game.turnNo, 825, 34, 16, sudden ? UI.teal : UI.text, 'center');
 
-  panel(380, 10, 240, 62);
+  panel(380, 10, 240, 76);
   txt('VENTO ' + Math.abs(game.wind), 500, 30, 16, UI.text, 'center');
   if (game.wind) {
     const n = Math.abs(game.wind), d = Math.sign(game.wind), start = 500 - (n * 10) / 2;
-    for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 54, d, i / n > .6 ? '#ffffff' : UI.teal);
+    for (let i = 0; i < n; i++) chevron(Math.round(start + i * 10 + (d < 0 ? 6 : 0)), 52, d, i / n > .6 ? '#ffffff' : UI.teal);
+    // em relação a quem joga: a favor (+) ou contra (−) — é o número que entra na fórmula da força cheia
+    const along = game.wind * (p.dir || 1);
+    txt(along > 0 ? 'a favor +' + n : 'contra −' + n, 500, 70, 10, along > 0 ? UI.green : UI.pink, 'center');
   } else txt('—', 500, 52, 16, UI.teal, 'center');
 
   const low = game.timer < 6;
@@ -86,8 +89,10 @@ function drawHud(p) {
   for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
 
   panel(160, by, 312, 56, p.status.shock ? UI.yellow : UI.gold);
-  txt('FORÇA', 174, by + 28, 16, UI.text);
   const shown = ph === 'charging' ? game.power : 0, segs = Math.round(shown / 5);
+  // força cheia: o rótulo pisca MÁX enquanto a barra está parada no 100 (hora de soltar)
+  if (shown >= 100) txt('MÁX!', 174, by + 28, 16, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
+  else txt('FORÇA', 174, by + 28, 16, UI.text);
   const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
   for (let i = 0; i < 20; i++) {
     ctx.fillStyle = UI.ink; ctx.fillRect(252 + i * 10, by + 18, 10, 20);
@@ -125,7 +130,8 @@ const HELP = [
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
   { s: 'explosões empurram · quedas altas machucam' },
   { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
-  { s: 'W A S D: olhar o mapa · régua do mini mapa: distância 1 a 10' },
+  { s: 'arraste a tela, W A S D ou clique no mini mapa: mexer o mapa' },
+  { s: 'força cheia (100): ângulo = 90 − distância + vento a favor', c: UI.yellow },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
@@ -190,7 +196,7 @@ export function drawOverlay() {
   } else {
     const p = current();
     drawHud(p);
-    if (ph !== 'over') drawMinimap();
+    if (ph !== 'over') { drawScreenRuler(); drawMinimap(); }
     if (showRepositionHint()) txt('REPOSICIONE-SE  ' + Math.ceil(game.repoT / 60) + 's', 500, 100, 16, UI.teal, 'center');
     if (ph === 'banner') {
       const first = game.turnNo === 1;   // na primeira vez, mostra também o nome do mapa sorteado
@@ -213,5 +219,5 @@ export function drawOverlay() {
       centerPanel(L, 860, 38);
     }
   }
-  if (ui.showHelp) centerPanel(HELP, 900, 34);
+  if (ui.showHelp) centerPanel(HELP, 900, 32);
 }

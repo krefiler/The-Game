@@ -1,4 +1,4 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
@@ -27,17 +27,36 @@ let lookTurn = -1;
 function resetLook() { ui.look.on = false; }
 on('shot:launched', resetLook);
 
+// liga a vista livre a partir de onde a câmera automática mira (à frente do jogador da vez)
+function startLook() {
+  if (ui.look.on) return;
+  const p = current();
+  Object.assign(ui.look, { on: true, x: p ? p.x + p.dir * 180 : W / 2, y: p ? p.y - 60 : H / 2 });
+}
+// o centro fica dentro do mapa, para a vista não "acumular" além da borda
+function setLook(x, y) {
+  ui.look.x = clamp(x, SCREEN_W / 2, Math.max(SCREEN_W / 2, W - SCREEN_W / 2));
+  ui.look.y = clamp(y, SCREEN_H / 2, Math.max(SCREEN_H / 2, H - SCREEN_H / 2));
+}
+
+/* ---------- mouse: arrastar o mapa / clicar no mini mapa ---------- */
+// arrastar a tela move o mapa junto com o mouse (1 px da tela = 1 px do mundo)
+export function dragLook(dx, dy) {
+  if (!inMatch()) return;
+  startLook(); setLook(ui.look.x - dx, ui.look.y - dy);
+}
+// centraliza a vista num ponto do mundo (clique no mini mapa)
+export function lookAt(x, y) {
+  if (!inMatch()) return;
+  startLook(); setLook(x, y);
+}
+
 function lookStep() {
   if (game.turnNo !== lookTurn) { lookTurn = game.turnNo; resetLook(); }
   const dx = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0), dy = (keys.KeyS ? 1 : 0) - (keys.KeyW ? 1 : 0);
   if (!dx && !dy) return;
-  if (!ui.look.on) {   // começa de onde a câmera automática mira: à frente do jogador da vez
-    const p = current();
-    Object.assign(ui.look, { on: true, x: p ? p.x + p.dir * 180 : W / 2, y: p ? p.y - 60 : H / 2 });
-  }
-  // o centro fica dentro do mapa, para a vista não "acumular" além da borda
-  ui.look.x = clamp(ui.look.x + dx * LOOK_SPEED, SCREEN_W / 2, Math.max(SCREEN_W / 2, W - SCREEN_W / 2));
-  ui.look.y = clamp(ui.look.y + dy * LOOK_SPEED, SCREEN_H / 2, Math.max(SCREEN_H / 2, H - SCREEN_H / 2));
+  startLook();
+  setLook(ui.look.x + dx * LOOK_SPEED, ui.look.y + dy * LOOK_SPEED);
 }
 
 // mapId força um mapa (só para testes pelo console); sem ele, cada partida sorteia o seu
@@ -114,8 +133,10 @@ function humanStep(p) {
     if (keys.ArrowDown) p.angle = Math.max(0, p.angle - aimStep(p));
   } else if (game.phase === 'charging') {
     p.moving = false;
+    // força cheia: para um instante no 100 (eletrificado não para, oscila rápido)
+    if (game.powerHold > 0) { if (--game.powerHold === 0) game.powerDir = -1; return; }
     game.power += 1.2 * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
-    if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
+    if (game.power >= 100) { game.power = 100; if (p.status.shock) game.powerDir = -1; else game.powerHold = POWER_HOLD; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
 }
@@ -190,7 +211,7 @@ export function onKeyDown(code) {
 
   if (!humanTurn()) return;
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
-  if (code === 'Space' && ph === 'aim') { game.phase = 'charging'; game.power = 0; game.powerDir = 1; }
+  if (code === 'Space' && ph === 'aim') { game.phase = 'charging'; game.power = 0; game.powerDir = 1; game.powerHold = 0; }
   // teclas 1–3: armas equipadas (de novo = volta ao tiro normal); eletrificado não usa armas especiais
   const slot = { Digit1: 0, Digit2: 1, Digit3: 2 }[code];
   if (slot != null && ph === 'aim') {

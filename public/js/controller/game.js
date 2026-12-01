@@ -218,13 +218,13 @@ function humanStep(p) {
   } else if (game.phase === 'charging') {
     p.moving = false;
     aimKeysStep(p);   // o ângulo também ajusta enquanto a força carrega
-    // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
-    // e volta. Eletrificado não para (oscila rápido).
-    if (game.powerHold > 0) { game.powerHold--; return; }
-    const before = game.power;
-    game.power += POWER_SPEED * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
-    if (game.powerDir > 0 && before < FULL_POWER && game.power >= FULL_POWER && !p.status.shock) { game.power = FULL_POWER; game.powerHold = POWER_HOLD; }
-    if (game.power >= 100) { game.power = 100; game.powerDir = -1; }
+    // ao subir, a barra para um instante no FULL_POWER (95, a força da fórmula) e também no 100 (força máxima),
+    // para dar tempo de soltar em qualquer um dos dois; depois do 100 ela volta. Eletrificado não para (oscila rápido).
+    if (game.powerHold > 0) { if (--game.powerHold === 0 && game.power >= 100) game.powerDir = -1; return; }
+    const before = game.power, calm = !p.status.shock;
+    game.power += POWER_SPEED * game.powerDir * (calm ? 1 : STATUS.shockCharge);  // eletrificado: oscila rápido
+    if (game.powerDir > 0 && before < FULL_POWER && game.power >= FULL_POWER && calm) { game.power = FULL_POWER; game.powerHold = POWER_HOLD; }
+    if (game.power >= 100) { game.power = 100; if (calm) game.powerHold = POWER_HOLD; else game.powerDir = -1; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
 }

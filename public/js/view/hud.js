@@ -206,7 +206,9 @@ function drawPowerBar(p, shown, by) {
   panel(160, by, 344, 56, p.status.shock ? UI.yellow : UI.gold);
   const x0 = BAR.x, k = BAR.w / 100, top = by + 20, h = 12;
   // rótulo e valor: na força da fórmula (95) a barra para um instante e o rótulo pisca (hora de soltar)
-  if (shown === FULL_POWER && game.powerHold > 0) txt(FULL_POWER + '!', x0 - 4, by + 12, 12, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
+  const blink = Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red;   // parada no 95 ou no 100: hora de soltar
+  if (shown === FULL_POWER && game.powerHold > 0) txt(FULL_POWER + '!', x0 - 4, by + 12, 12, blink);
+  else if (shown >= 100 && game.powerHold > 0) txt('MÁX!', x0 - 4, by + 12, 12, blink);
   else txt('FORÇA', x0 - 4, by + 12, 12, UI.text);
   if (shown > 0) txt(String(Math.round(shown)), x0 + BAR.w + 4, by + 12, 14, UI.yellow, 'right');
   else if (p.lastPower != null) txt('último ' + Math.round(p.lastPower), x0 + BAR.w + 4, by + 12, 10, UI.muted, 'right');

@@ -81,7 +81,7 @@ public/
     controller/           entrada e fluxo
       game.js             fases da rodada, menus e controle do jogador local
       input.js            teclado
-      mouse.js            mouse/toque: mira, tiro e cliques no arsenal e no HUD
+      mouse.js            mouse/toque: cliques nos menus, no arsenal e no personagem; na partida, só olha o mapa
       cpu.js              executa a jogada planejada pela CPU
       network.js          online: fila, troca de equipamento, sincronização de turnos
       auth.js             login, cadastro e sair
@@ -107,7 +107,7 @@ public/
 | mudar visual/armaduras do personagem | `config.js` (`LOOK`), `view/character.js` (desenho das camadas), `accounts.py` (`LOOK_LEVEL`) |
 | mudar o visual do cenário | `view/background.js`, `view/terrainView.js`, `view/sea.js`, `view/palette.js` |
 | mudar menus/HUD | `view/hud.js` |
-| mudar controles | `controller/game.js` (teclado e mouse), `view/layout.js` (onde ficam os clicáveis) |
+| mudar controles | `controller/game.js` (a partida é só no teclado; o mouse serve aos menus e a olhar o mapa), `view/layout.js` (onde ficam os clicáveis) |
 | mudar o protocolo online | `controller/network.js` e `server.py` |
 | mudar contas/login | `accounts.py`, `server.py` (rotas `/api/*`), `controller/auth.js`, `view/loginView.js` |
 

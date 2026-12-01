@@ -6,6 +6,7 @@ import { ctx, txt, panel, chevron, centerPanel } from './screen.js';
 import { showRepositionHint } from './entities.js';
 import { fx } from './fx.js';
 import { drawMinimap, drawScreenRuler } from './minimap.js';
+import { aimTable, TABLE_ANGLES } from '../model/aimTable.js';
 
 // HUD da partida e telas sobrepostas (menu, dificuldade, equipamento, fila, vez, fim, instruções).
 
@@ -88,34 +89,84 @@ function drawHud(p) {
   txt('ÂNG ' + Math.round(p.angle) + '°', 26, by + 20, 16, UI.text);
   for (let i = 0; i < 20; i++) { ctx.fillStyle = i < Math.ceil(p.stamina / 5) ? UI.green : UI.empty; ctx.fillRect(26 + i * 5, by + 36, 4, 8); }
 
-  panel(160, by, 312, 56, p.status.shock ? UI.yellow : UI.gold);
-  const shown = ph === 'charging' ? game.power : 0, segs = Math.round(shown / 5);
-  // força cheia: o rótulo pisca MÁX enquanto a barra está parada no 100 (hora de soltar)
-  if (shown >= 100) txt('MÁX!', 174, by + 28, 16, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
-  else txt('FORÇA', 174, by + 28, 16, UI.text);
-  const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
-  for (let i = 0; i < 20; i++) {
-    ctx.fillStyle = UI.ink; ctx.fillRect(252 + i * 10, by + 18, 10, 20);
-    ctx.fillStyle = i < segs ? COL[Math.min(5, Math.floor(i / 20 * 6))] : UI.empty; ctx.fillRect(254 + i * 10, by + 20, 6, 16);
-    if (i < segs) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(254 + i * 10, by + 20, 6, 4); }
-  }
-  if (p.lastPower != null) { // marca da força do último tiro
-    const mx = Math.round((254 + p.lastPower / 100 * 200) / 2) * 2;
-    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 6, by + 6, 12, 8); ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 4, by + 8, 8, 2); ctx.fillRect(mx - 2, by + 10, 4, 2);
-  }
+  drawPowerBar(p, ph === 'charging' ? game.power : 0, by);
 
   const locked = !!p.status.shock;   // eletrificado: sem armas especiais
   for (let i = 0; i < MAX_EQUIP; i++) {
-    const id = p.loadout[i], x = 480 + i * 170, w = 166;
+    const id = p.loadout[i], x = 512 + i * 160, w = 156;
     const sel = id && game.item === id, has = id && p.items[id] > 0 && !locked;
     panel(x, by, w, 56, sel ? UI.teal : UI.gold);
     if (sel) { ctx.fillStyle = 'rgba(142,230,255,.18)'; ctx.fillRect(x + 4, by + 4, w - 8, 48); }
-    txt(String(i + 1), x + 14, by + 17, 14, UI.gold, 'center');
+    txt(String(i + 1), x + 12, by + 17, 12, UI.gold, 'center');
     if (!id) { txt('vazio', x + w / 2, by + 30, 12, UI.dim, 'center'); continue; }
-    weaponIcon(id, x + 42, by + 30, !has);
-    txt(WEAPONS[id].name.replace('Tiro ', ''), x + 64, by + 22, 12, has ? UI.text : UI.dim);
-    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 64, by + 40, 14, has ? UI.text : UI.dim);
+    weaponIcon(id, x + 36, by + 30, !has);
+    const nm = WEAPONS[id].name.replace('Tiro ', '');   // nomes longos (Fragmentação, Teletransporte) em fonte menor
+    txt(nm, x + 58, by + 22, nm.length > 8 ? 9 : 12, has ? UI.text : UI.dim);
+    txt(locked ? 'bloqueada' : '×' + p.items[id], x + 58, by + 40, 14, has ? UI.text : UI.dim);
   }
+}
+
+/* Barra de força numerada de 0 a 100 (marca a cada 5, número a cada 10), com o valor ao vivo
+   e a marca amarela da força do último tiro, para repetir ou corrigir a força com precisão. */
+const BAR = { x: 184, w: 300 };   // 3 px por ponto de força
+function drawPowerBar(p, shown, by) {
+  panel(160, by, 344, 56, p.status.shock ? UI.yellow : UI.gold);
+  const x0 = BAR.x, k = BAR.w / 100, top = by + 20, h = 12;
+  // rótulo e valor: força cheia pisca MÁX! enquanto a barra está parada no 100 (hora de soltar)
+  if (shown >= 100) txt('MÁX!', x0 - 4, by + 12, 12, Math.floor(clock.t / 6) % 2 ? UI.yellow : UI.red);
+  else txt('FORÇA', x0 - 4, by + 12, 12, UI.text);
+  if (shown > 0) txt(String(Math.round(shown)), x0 + BAR.w + 4, by + 12, 14, UI.yellow, 'right');
+  else if (p.lastPower != null) txt('último ' + Math.round(p.lastPower), x0 + BAR.w + 4, by + 12, 10, UI.muted, 'right');
+  // trilho e preenchimento (amarelo → vermelho)
+  ctx.fillStyle = UI.ink; ctx.fillRect(x0 - 2, top - 2, BAR.w + 4, h + 4);
+  ctx.fillStyle = UI.empty; ctx.fillRect(x0, top, BAR.w, h);
+  const COL = ['#ffe070', '#ffd060', '#ffb850', '#ff9a46', '#ff7a46', '#ff5a5a'];
+  const fill = Math.round(shown * k);
+  for (let x = 0; x < fill; x += 3) { ctx.fillStyle = COL[Math.min(5, Math.floor(x / BAR.w * 6))]; ctx.fillRect(x0 + x, top, Math.min(3, fill - x), h); }
+  if (fill) { ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fillRect(x0, top, fill, 3); }
+  // escala: marca a cada 5, número a cada 10
+  for (let v = 0; v <= 100; v += 5) {
+    const x = Math.round(x0 + v * k), big = v % 10 === 0;
+    ctx.fillStyle = UI.ink; ctx.fillRect(x - 1, top + h - (big ? 6 : 3), 2, big ? 6 : 3);
+    if (big) txt(String(v), x, by + 44, 8, v === 100 ? UI.yellow : UI.muted, 'center');
+  }
+  if (p.lastPower != null) { // marca da força do último tiro (triângulo sobre a barra)
+    const mx = Math.round(x0 + p.lastPower * k);
+    ctx.fillStyle = UI.ink; ctx.fillRect(mx - 5, top - 8, 10, 4); ctx.fillRect(mx - 3, top - 4, 6, 2);
+    ctx.fillStyle = UI.yellow; ctx.fillRect(mx - 3, top - 7, 6, 2); ctx.fillRect(mx - 1, top - 5, 2, 2);
+  }
+}
+
+/* Tabela de força (tecla T): distâncias 1–10 à esquerda e 11–20 à direita; para cada ângulo fixo,
+   a força que acerta sem vento e, menor, quanto somar por ponto de vento a favor (já com sinal). */
+const fmt1 = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(1).replace('.', ',');
+function drawAimTable() {
+  const rows = aimTable();
+  panel(30, 16, 940, 528);
+  txt('TABELA DE FORÇA', 500, 44, 20, UI.gold, 'center');
+  txt('mire no ângulo da coluna · força = número grande + (número pequeno × vento a favor)', 500, 72, 10, UI.muted, 'center');
+  for (let half = 0; half < 2; half++) {
+    const x0 = 60 + half * 460, y0 = 104;
+    txt('DIST', x0 + 20, y0, 12, UI.gold, 'center');
+    TABLE_ANGLES.forEach((a, i) => txt(a + '°', x0 + 120 + i * 120, y0, 14, UI.gold, 'center'));
+    for (let r = 0; r < 10; r++) {
+      const d = half * 10 + r + 1, y = y0 + 32 + r * 36;
+      if (r % 2 === 0) { ctx.fillStyle = 'rgba(255,255,255,.04)'; ctx.fillRect(x0 - 10, y - 16, 430, 32); }
+      txt(String(d), x0 + 20, y, 16, UI.teal, 'center');
+      rows[d - 1].forEach((c, i) => {
+        const cx = x0 + 120 + i * 120;
+        if (c.pow == null) { txt('—', cx, y, 14, UI.dim, 'center'); return; }
+        txt(String(Math.round(c.pow)), cx - 6, y, 16, UI.text, 'right');
+        if (c.wind != null) txt(fmt1(c.wind), cx, y + 1, 10, c.wind < 0 ? UI.green : UI.pink);
+      });
+    }
+  }
+  txt('ex.: distância 10, ângulo 45°, vento a favor 3 → ' + exampleLine(rows) + '   ·   T ou Esc fecha', 500, 520, 10, UI.teal, 'center');
+}
+function exampleLine(rows) {
+  const c = rows[9][TABLE_ANGLES.indexOf(45)];
+  if (!c || c.pow == null) return '';
+  return `${Math.round(c.pow)} ${c.wind < 0 ? '−' : '+'} ${Math.abs(c.wind).toFixed(1).replace('.', ',')} × 3 = força ${Math.round(c.pow + c.wind * 3)}`;
 }
 
 const HELP = [
@@ -123,8 +174,7 @@ const HELP = [
   { s: 'setas esquerda/direita: andar · cima/baixo: ângulo' },
   { s: 'segure ESPAÇO para carregar a força e solte para atirar' },
   { s: 'após atirar: 2 s para se reposicionar com as setas' },
-  { s: '1 2 3: armas equipadas (antes da partida, até 3)' },
-  { s: 'o tiro normal está sempre disponível' },
+  { s: '1 2 3: armas equipadas (até 3) · o tiro normal é sempre livre' },
   { s: 'fogo queima 3 turnos · gelo congela 2 · raio eletrifica 1' },
   { s: 'combinações: gelo+fogo, fogo+gelo, gelo+raio, fogo+raio' },
   { s: 'fogo deixa chamas na grama · gelo no mar vira plataforma' },
@@ -132,6 +182,7 @@ const HELP = [
   { s: 'suprimentos da rodada 8 · mar sobe a partir da 16' },
   { s: 'arraste a tela, W A S D ou clique no mini mapa: mexer o mapa' },
   { s: 'força cheia (100): ângulo = 90 − distância + vento a favor', c: UI.yellow },
+  { s: 'T: tabela de força por distância (ângulo fixo)', c: UI.yellow },
   { s: 'XP: jogar, dano, vitória, inimigo no mar, combinações' },
   { s: '[0] ou Esc fecha', c: UI.teal },
 ];
@@ -220,4 +271,5 @@ export function drawOverlay() {
     }
   }
   if (ui.showHelp) centerPanel(HELP, 900, 32);
+  else if (ui.showTable) drawAimTable();
 }

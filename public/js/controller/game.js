@@ -1,4 +1,4 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
@@ -113,8 +113,8 @@ function awardXp() {
 }
 
 /* ---------- partida ---------- */
-// instruções abertas pausam o jogo local (no online não dá para pausar o oponente)
-export const isPaused = () => ui.showHelp && !isOnline();
+// instruções ou tabela abertas pausam o jogo local (no online não dá para pausar o oponente)
+export const isPaused = () => (ui.showHelp || ui.showTable) && !isOnline();
 
 const humanTurn = () => current() && !current().cpu && !remoteTurn();
 const canCollect = () => !isOnline() || game.cur === session.me;
@@ -135,7 +135,7 @@ function humanStep(p) {
     p.moving = false;
     // força cheia: para um instante no 100 (eletrificado não para, oscila rápido)
     if (game.powerHold > 0) { if (--game.powerHold === 0) game.powerDir = -1; return; }
-    game.power += 1.2 * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
+    game.power += POWER_SPEED * game.powerDir * (p.status.shock ? STATUS.shockCharge : 1);  // eletrificado: oscila rápido
     if (game.power >= 100) { game.power = 100; if (p.status.shock) game.powerDir = -1; else game.powerHold = POWER_HOLD; }
     if (game.power <= 0) { game.power = 0; game.powerDir = 1; }
   }
@@ -187,6 +187,9 @@ export function update() {
 export function onKeyDown(code) {
   if (code === 'Digit0' || code === 'Numpad0') { ui.showHelp = !ui.showHelp; return; }
   if (ui.showHelp) { if (code === 'Escape') ui.showHelp = false; return; }
+  // T: tabela de força (fecha com T ou Esc; enquanto aberta, as outras teclas não agem)
+  if (code === 'KeyT') { ui.showTable = !ui.showTable; return; }
+  if (ui.showTable) { if (code === 'Escape') ui.showTable = false; return; }
   const ph = game.phase;
 
   if (ph === 'menu') {

@@ -34,6 +34,7 @@ public/js/
     state.js              game (partida), session (online), ui (interface), helpers
     terrain.js            mapa de bits W x H (solid) + máscara de gelo temporário
     maps.js               formatos dos mapas (MAPS no config), sorteio, montagem e ponto de nascimento
+    aimTable.js           tabela de força (tecla T): força por distância 1–20 e ângulo (20/45/65°) + ajuste por vento, simulada com muzzle/launchVel
     players.js            física, andar, dano, queda, morte, snapshot do estado
     weapons.js            fire(), projéteis, armas especiais, explosão, empurrão
     elements.js           fogo/gelo/raio: debuffs, combinações, chamas, plataformas de gelo
@@ -80,6 +81,7 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Explosões:** abrem cratera, causam dano que cai com a distância e empurram (`KNOCK`). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
 - **Suprimentos:** caem na rodada 8 e depois a cada 3. Cada caixa dá +1 munição de uma arma equipada, sorteando o slot quando a caixa é criada.
 - **Força cheia (estilo do gênero):** com força 100, `ângulo = 90 − distância + vento a favor` acerta (erro ~25 px em chão plano, distância 5–14). `GRAVITY`, `VMAX` (26,95), `WIND_K` (0,0042) e `RULER.unit` (100) foram calibrados juntos por simulação; mudou um, recalibre. A barra de força para `POWER_HOLD` frames no 100 (eletrificado não para).
+- **Força:** barra numerada 0–100, sobe `POWER_SPEED` (1) por frame, marca a força do último tiro. Tecla T abre a tabela de força (`ui.showTable`; pausa o jogo local como as instruções).
 - **Vista:** arrastar a tela, W A S D ou clicar/arrastar no mini mapa ligam `ui.look` (vista livre); atirar, andar ou trocar de vez volta à câmera automática.
 - **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada (no máximo `SEA_RISE_MAX`). O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
 - **Arsenal:** são 10 armas (`WEAPONS`: id, nome, munição, nível que libera). O jogador equipa até 3 antes da partida e usa as teclas 1 a 3. O tiro normal é sempre livre.

@@ -17,6 +17,7 @@ export function setWorldSize(w, h) { W = w; H = h; }
    Mudou GRAVITY, VMAX, WIND_K ou RULER.unit? Refaça o ajuste, senão a fórmula deixa de valer. */
 export const GRAVITY = 0.25, VMAX = 26.95, WIND_K = 0.0042, SUB = 6;
 export const POWER_HOLD = 24;    // frames em que a força para no 100 antes de voltar (dá para soltar na força cheia)
+export const POWER_SPEED = 1;    // pontos de força por frame ao carregar (inteiro: cada número da barra é alcançável)
 
 // turnos
 export const TURN_TIME = 25;     // segundos por rodada

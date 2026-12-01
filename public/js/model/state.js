@@ -36,6 +36,7 @@ export const session = {
 // Estado da interface (lido pela view, alterado pelos controllers)
 export const ui = {
   showHelp: false,
+  showTable: false, // tabela de força por distância (tecla T)
   msg: '',          // aviso no menu (ex.: "o oponente saiu")
   loadout: null,    // tela de equipamento: {who, cursor, picks, next}
   xpResult: null,   // resumo de XP do fim da partida

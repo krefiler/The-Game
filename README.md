@@ -24,6 +24,16 @@ Com a força em 100 (a barra para um instante no máximo e pisca MÁX!):
 - Em chão plano o erro fica em ~25 px. Desnível entre os jogadores e ilhas no caminho do arco pedem ajuste fino.
 - `GRAVITY`, `VMAX`, `WIND_K` e `RULER.unit` (em `config.js`) foram calibrados juntos para isso: mudou um, refaça a calibração.
 
+## Mirar com ângulo fixo (tabela de força)
+
+Aperte **T** na partida: a tabela mostra, para as distâncias 1 a 20 e os ângulos 20°, 45° e 65°, a força que acerta sem vento (número grande) e quanto somar por ponto de vento a favor (número pequeno, já com sinal).
+
+```
+força = tabela + ajuste × vento a favor      ex.: dist 10, 45°, a favor 3 → 58 − 0,5 × 3 = 56
+```
+
+A barra de força é numerada de 0 a 100, sobe de 1 em 1 (cada número é alcançável) e marca a força do último tiro. A tabela é calculada pelo jogo com a mesma física dos tiros (`model/aimTable.js`), então continua certa se a física mudar. Ela vale para chão plano: morro no caminho ou desnível pedem outro ângulo ou ajuste fino.
+
 ## Estrutura (MVC)
 
 ```
@@ -41,6 +51,7 @@ public/
       state.js            estado da partida, da sessão online e da interface
       terrain.js          mapa destrutível
       maps.js             mapas sorteados a cada partida (formatos e ponto de nascimento)
+      aimTable.js         tabela de força por distância e ângulo (tecla T), calculada com a física dos tiros
       players.js          física, movimento, dano e queda
       weapons.js          tiros, armas especiais, explosões e empurrão
       crates.js           suprimentos

@@ -1,9 +1,9 @@
-import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, MUZZLE_Y, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS, LOOK, LOOK_CATS, P2_LOOK } from '../config.js';
+import { W, H, SCREEN_W, SCREEN_H, FPS, POWER_HOLD, POWER_SPEED, FULL_POWER, AIM_REPEAT_DELAY, AIM_REPEAT_EVERY, LEVELS, MAX_EQUIP, WEAPON_IDS, CPU_WEAPONS, STATUS, LOOK, LOOK_CATS, P2_LOOK } from '../config.js';
 import { on, emit } from '../core/events.js';
 import { clamp } from '../core/math.js';
 import { game, session, ui, current, isOnline, remoteTurn, inMatch } from '../model/state.js';
 import { startMatch, endTurn, stepWorld } from '../model/match.js';
-import { walk, airborne, moveStep, aimStep, canUseSpecials } from '../model/players.js';
+import { walk, airborne, moveStep, canUseSpecials } from '../model/players.js';
 import { fire, shotsActive } from '../model/weapons.js';
 import { matchXp, cpuLoadout, lookUnlocked, validLook } from '../model/progress.js';
 import { keys, holdingLeft, holdingRight } from './input.js';
@@ -11,19 +11,16 @@ import { cpuBeginTurn, cpuStep, cpuReset } from './cpu.js';
 import { joinQueue, leaveOnline, requestRematch, sendState, sendTimeout } from './network.js';
 import { profile, myUnlocked, myLevel, saveProfile, addXp } from './profile.js';
 import { logout } from './auth.js';
-import { LOADOUT, HUD_SLOT, HUD_BAR_Y, inRect } from '../view/layout.js';
+import { LOADOUT, inRect } from '../view/layout.js';
 
 // Fluxo do jogo: menus, equipamento, fases da rodada (vez → mira → força → tiro → acomodação),
 // controle do jogador local e XP no fim da partida.
 
 let frame = 0;
 let xpAwarded = false;
-let aimTarget = null;          // mira pelo mouse: {angle, dir} para onde o cano está girando
-let mouseCharging = false;     // a força está sendo carregada com o botão do mouse
 let lastSetup = {};             // para a revanche local (arsenais, visuais, modo equilibrado)
 
 on('match:start', () => { ui.msg = ''; ui.xpResult = null; xpAwarded = false; cpuReset(); resetLook(); });
-on('turn:begin', () => { aimTarget = null; mouseCharging = false; });
 
 /* ---------- olhar o mapa (W A S D, botão direito arrastado, clique no mini mapa) ---------- */
 // (ui.look é a vista livre da câmera; não confundir com o "look" do personagem, que é o visual)
@@ -200,22 +197,6 @@ function walkKeys(p, cost) {
   else if (holdingRight()) walk(p, moveStep(p), cost);
 }
 
-// mira pelo mouse: o cano gira até o ângulo alvo (rápido, mas congelado gira na metade da velocidade)
-const MOUSE_AIM_SPEED = 5;   // múltiplo da velocidade de mira do teclado
-function aimFrom(p, pt) {
-  const dx = pt.x - p.x, dy = (p.y - MUZZLE_Y) - pt.y;
-  return {
-    dir: Math.abs(dx) < 2 ? p.dir : Math.sign(dx),
-    angle: Math.max(0, Math.min(90, Math.atan2(dy, Math.abs(dx)) * 180 / Math.PI)),
-  };
-}
-function turnToAimTarget(p) {
-  if (!aimTarget) return;
-  p.dir = aimTarget.dir;
-  const d = aimTarget.angle - p.angle, step = aimStep(p) * MOUSE_AIM_SPEED;
-  p.angle = Math.abs(d) <= step ? aimTarget.angle : p.angle + Math.sign(d) * step;
-}
-
 /* ângulo pelas setas, de grau em grau: o toque (onKeyDown) muda 1° na hora; segurando, a repetição
    começa depois de AIM_REPEAT_DELAY frames e segue 1° a cada AIM_REPEAT_EVERY (congelado: o dobro) */
 let aimRepeat = 0;
@@ -228,17 +209,14 @@ function aimKeysStep(p) {
   aimRepeat = AIM_REPEAT_EVERY * (p.status.frozen ? 2 : 1);
 }
 
-// jogador humano nesta máquina: andar e mirar (fase 'aim') ou carregar a força (fase 'charging')
+// jogador humano nesta máquina, só pelo teclado: andar e mirar (fase 'aim') ou carregar a força (fase 'charging')
 function humanStep(p) {
   if (game.phase === 'aim') {
-    if (holdingLeft() || holdingRight() || keys.ArrowUp || keys.ArrowDown) aimTarget = null;  // teclado assume
     walkKeys(p, 0.4);
     p.moving = (holdingLeft() || holdingRight()) && p.stamina > 0;
     aimKeysStep(p);
-    turnToAimTarget(p);
   } else if (game.phase === 'charging') {
     p.moving = false;
-    turnToAimTarget(p);   // termina de girar até onde o jogador clicou
     // força "full": ao subir, a barra para um instante no FULL_POWER (95), a força da fórmula; depois segue até 100
     // e volta. Eletrificado não para (oscila rápido).
     if (game.powerHold > 0) { game.powerHold--; return; }
@@ -330,7 +308,6 @@ export function onKeyDown(code) {
   if (['ArrowLeft', 'ArrowRight', 'Space'].includes(code)) resetLook();   // voltou a jogar: câmera no jogador
   // seta para cima/baixo: 1° por toque (segurar repete devagar, ver aimKeysStep)
   if ((code === 'ArrowUp' || code === 'ArrowDown') && ph === 'aim') {
-    aimTarget = null;
     stepAngle(current(), code === 'ArrowUp' ? 1 : -1);
     aimRepeat = AIM_REPEAT_DELAY * (current().status.frozen ? 2 : 1);
   }
@@ -341,7 +318,7 @@ export function onKeyDown(code) {
 }
 
 export function onKeyUp(code) {
-  if (code === 'Space' && game.phase === 'charging' && humanTurn() && !mouseCharging) fire(current(), game.power);
+  if (code === 'Space' && game.phase === 'charging' && humanTurn()) fire(current(), game.power);
 }
 
 function startCharging() { game.phase = 'charging'; game.power = 0; game.powerDir = 1; game.powerHold = 0; }
@@ -354,12 +331,11 @@ function selectSlot(slot) {
 }
 
 /* ---------- mouse ----------
-   pt = posição na tela (1000x560), para HUD e menus. at = { world, map }, montado pelo main.js com a câmera
-   e o mini mapa da view: world = o mesmo ponto no mapa (a mira usa este, porque a câmera anda);
-   map = ponto do mapa sob o mini mapa, se o mouse estiver sobre ele (clicar leva a vista até lá).
-   Botão esquerdo: mirar/carregar/atirar e clicar em slots. Botão direito arrastado: mover o mapa (dragLook). */
-const canAimNow = () => game.phase === 'aim' && humanTurn();
-const slotAt = pt => [0, 1, 2].find(i => inRect(pt, HUD_SLOT(i)));
+   Na partida o mouse NÃO joga: ângulo, força, tiro e armas são só pelo teclado. Ele só serve para olhar o mapa.
+   Fora da partida, clica nos menus, no equipamento e no personagem.
+   pt = posição na tela (1000x560). at = { world, map, mapAny }, montado pelo main.js com a câmera e o mini mapa
+   da view: map = ponto do mapa sob o mini mapa, se o mouse estiver sobre ele (clicar leva a vista até lá).
+   Botão direito arrastado: mover o mapa (dragLook). */
 const cardAt = pt => WEAPON_IDS.findIndex((_, i) => inRect(pt, LOADOUT.card(i)));
 let mapDrag = false;   // botão esquerdo segurado sobre o mini mapa: a vista acompanha
 const rowAt = pt => LOOK_CATS.findIndex((_, i) => inRect(pt, LOADOUT.row(i)));
@@ -377,10 +353,7 @@ function cursorFor(pt, at) {
     const i = cardAt(pt);
     return i >= 0 && myUnlocked().includes(WEAPON_IDS[i]) ? 'pointer' : 'default';
   }
-  if (!canAimNow() && !(game.phase === 'charging' && humanTurn())) return 'default';
-  const s = slotAt(pt);
-  if (s != null) return current().loadout[s] ? 'pointer' : 'default';
-  return pt.y < HUD_BAR_Y ? 'crosshair' : 'default';
+  return 'default';
 }
 
 let lastPt = null, lastAt = null;
@@ -392,8 +365,6 @@ export function onMouseMove(pt, at = {}) {
     if (ui.loadout.tab === 'arsenal') { const i = cardAt(pt); if (i >= 0) ui.loadout.cursor = i; }
     return;
   }
-  if (at.map) return;   // sobre o mini mapa não mira
-  if (canAimNow() && pt.y < HUD_BAR_Y) aimTarget = aimFrom(current(), at.world || pt);
 }
 
 export function onMouseDown(pt, at = {}) {
@@ -420,20 +391,9 @@ export function onMouseDown(pt, at = {}) {
     }
     return;
   }
-  if (!canAimNow()) return;
-  const s = slotAt(pt);
-  if (s != null) { selectSlot(s); return; }
-  if (pt.y >= HUD_BAR_Y) return;
-  // clicou no cenário: mira ali e começa a carregar a força; soltar o botão atira
-  aimTarget = aimFrom(current(), at.world || pt);
-  startCharging(); mouseCharging = true;
 }
 
-export function onMouseUp() {
-  mapDrag = false;
-  if (mouseCharging && game.phase === 'charging' && humanTurn()) fire(current(), game.power);
-  mouseCharging = false;
-}
+export function onMouseUp() { mapDrag = false; }
 
 // o cursor muda sozinho quando a fase muda (ex.: começa a vez) sem o mouse se mexer
 export function refreshCursor() { if (lastPt) ui.cursor = cursorFor(lastPt, lastAt); }

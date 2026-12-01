@@ -46,7 +46,7 @@ export const ui = {
   xpResult: null,   // resumo de XP do fim da partida
   user: null,       // nome da conta logada
   profile: null,    // {xp, level, into, need} do usuário logado
-  cursor: 'default',// cursor do mouse sobre o canvas ('pointer' no clicável, 'crosshair' para mirar)
+  cursor: 'default',// cursor do mouse sobre o canvas ('pointer' no que é clicável)
   look: { on: false, x: 0, y: 0 }, // vista livre (W A S D / botão direito): centro pedido pelo jogador; on = false → câmera automática
 };
 

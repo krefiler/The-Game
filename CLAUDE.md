@@ -84,9 +84,10 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 
 ## Regras atuais (valores em `config.js`)
 
-- **Controles:** teclado e mouse fazem as mesmas coisas.
-  - Teclado: setas andam e miram, Espaço (segurar e soltar) atira, 1 a 3 escolhem a arma, 0 abre as instruções.
-  - Mouse: o cano segue o cursor (congelado gira na metade da velocidade), segurar e soltar o clique atira, clicar no slot escolhe a arma, e o arsenal é clicável.
+- **Controles:** a partida é **só pelo teclado** (decisão do usuário; a mira por mouse foi removida).
+  - Teclado: setas andam e miram, Espaço (segurar e soltar) atira, 1 a 3 escolhem a arma, T abre a tabela de força, 0 abre as instruções.
+  - Mouse na partida: só olha o mapa (clique no mini mapa, botão direito arrastado); não mira, não atira e não escolhe arma.
+  - Mouse fora da partida: menus, equipamento e personagem são clicáveis.
 - **Tempo:** 25 s por rodada. Depois de atirar, o jogador tem 2 s para andar sem gastar fôlego. Andar normalmente gasta a barra de fôlego.
 - **Vento:** muda a cada rodada, de −10 a 10, e empurra os tiros e as nuvens.
 - **Explosões:** abrem cratera, causam dano que cai com a distância; **não empurram** (o empurrão foi removido a pedido). Quem cai no mar ou sai do mapa é eliminado. Queda forte machuca (`FALL_SAFE`, `FALL_DMG`).
@@ -94,8 +95,8 @@ Eventos emitidos pelo model: `world:new`, `terrain:reset`, `terrain:carve`, `ter
 - **Fórmula "full" (convenção do gênero):** com força `FULL_POWER` (95), `ângulo = 90 − distância + 2 × vento a favor + desnível × distância ÷ 50` acerta (erro ~25 px em chão plano, distância 5–14; desnível positivo = alvo abaixo). `GRAVITY`, `VMAX` (28,45), `WIND_K` (0,0084), `WIND_MULT`, `HEIGHT_DIV` e `RULER.unit` (100) foram calibrados juntos por simulação; mudou um, recalibre. Ao subir, a barra para `POWER_HOLD` frames no 95 (eletrificado não para).
 - **Força:** barra numerada 0–100, sobe `POWER_SPEED` (1) por frame, marca a força do último tiro. Tecla T abre a tabela de força (`ui.showTable`; pausa o jogo local como as instruções).
 - **Marcas do último tiro:** `fire()` guarda `p.lastPower` e `p.lastAngle`; o HUD mostra o mostrador redondo de ângulo (faixa 0–90°, ponteiro, número na caixinha, marca e bolinha com o último ângulo; fôlego em pé ao lado) e a marca da última força na barra.
-- **Ângulo pelas setas:** cada toque muda exatamente 1° (sempre inteiro); segurando, repete 1° a cada `AIM_REPEAT_EVERY` frames depois de `AIM_REPEAT_DELAY` (congelado: o dobro). A mira por mouse e a CPU continuam girando com `aimStep`.
-- **Vista:** botão direito arrastado, W A S D ou clicar/arrastar no mini mapa ligam `ui.look` (vista livre); atirar, andar ou trocar de vez volta à câmera automática. O botão esquerdo é da mira por mouse; o `main.js` passa ao controller o ponto na tela e o ponto no mundo (`screenToWorld`), porque a câmera anda.
+- **Ângulo pelas setas:** cada toque muda exatamente 1° (sempre inteiro); segurando, repete 1° a cada `AIM_REPEAT_EVERY` frames depois de `AIM_REPEAT_DELAY` (congelado: o dobro). A CPU continua girando com `aimStep`.
+- **Vista:** botão direito arrastado, W A S D ou clicar/arrastar no mini mapa ligam `ui.look` (vista livre); atirar, andar ou trocar de vez volta à câmera automática. O `main.js` passa ao controller o ponto na tela e o do mini mapa (`minimapToWorld`).
 - **Morte súbita:** a partir da rodada 16 o mar sobe 14 px por rodada (no máximo `SEA_RISE_MAX`). O terreno sempre vai até abaixo do mar inicial, então só há água aberta quando os vales alagam.
 - **Arsenal:** são 10 armas (`WEAPONS`: id, nome, munição, nível que libera). O jogador equipa até 3 antes da partida e usa as teclas 1 a 3. O tiro normal é sempre livre.
   - ids: `triple`, `double`, `grenade`, `fire`, `drill`, `ice`, `frag`, `lightning`, `tele`, `bomb`
